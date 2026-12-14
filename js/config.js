@@ -9,6 +9,9 @@ export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const wrap = x => ((x % W) + W) % W;
 export const wrapDx = (a, b) => { let d = wrap(a - b); return d > W / 2 ? d - W : d; };
 
+/* Tiny haptic feedback helper — silently no-ops where unsupported (iOS Safari). */
+export const haptic = ms => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
+
 /* ---------- zones ---------- */
 export const ZONES = [
   { at:0,     name:'The Garden',    line:'' },
