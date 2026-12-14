@@ -160,13 +160,48 @@ $('mute').onclick = e => {
 };
 
 /* ---------- sizing and loop ---------- */
+function getSafeInsets(){
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const insets = {
+    top: parseFloat(cs.paddingTop) || 0,
+    right: parseFloat(cs.paddingRight) || 0,
+    bottom: parseFloat(cs.paddingBottom) || 0,
+    left: parseFloat(cs.paddingLeft) || 0,
+  };
+  probe.remove();
+  return insets;
+}
+
 function resize(){
-  const cs = getComputedStyle(document.documentElement);
+  // Remove the old safe-area padding on html so the canvas can fill the screen.
+  document.documentElement.style.padding = '0';
+  const insets = getSafeInsets();
   const vw = innerWidth;
-  const vh = innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const vh = innerHeight;
   if (vw <= 0 || vh <= 0) return;
-  runtime.H = clamp(W * vh / vw, 640, 860);
+
+  // No upper cap: tall phones get a taller world at the same scale (no stretching).
+  // Keep the 640 floor so desktop/landscape stays centered as before.
+  runtime.H = Math.max(640, W * vh / vw);
   const scale = Math.min(vw / W, vh / runtime.H);
+
+  runtime.safeTop = insets.top / scale;
+  runtime.safeBottom = insets.bottom / scale;
+  runtime.safeLeft = insets.left / scale;
+  runtime.safeRight = insets.right / scale;
+
+  // Keep HTML overlays clear of notch / home indicator without editing style.css.
+  const tools = document.querySelector('.tools');
+  if (tools) tools.style.top = (10 + insets.top) + 'px';
+  if (fireBtn) fireBtn.style.bottom = (18 + insets.bottom) + 'px';
+  document.querySelectorAll('.panel').forEach(p => {
+    p.style.paddingTop = (14 + insets.top) + 'px';
+    p.style.paddingBottom = (14 + insets.bottom) + 'px';
+  });
+
   stage.style.width = Math.floor(W * scale) + 'px';
   stage.style.height = Math.floor(runtime.H * scale) + 'px';
   const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -198,9 +233,9 @@ function frame(now){
   while (acc >= STEP) { update(STEP); acc -= STEP; }
   if (runtime.mode === 'menu') {
     runtime.G.time += dt;
-    // Menu cat: gently bobbing in the bottom-left corner, visible beside the card.
+    // Menu cat: stays at the same screen position above the bottom safe area.
     runtime.G.p.x = 45;
-    runtime.G.p.y = runtime.G.camY + runtime.H - 45 + Math.sin(runtime.G.time * 2) * 5;
+    runtime.G.p.y = runtime.G.camY + runtime.H - (runtime.safeBottom || 0) - 45 + Math.sin(runtime.G.time * 2) * 5;
     runtime.G.p.face = 1;
     runtime.G.p.vx = 0;
     runtime.G.p.vy = 0;
