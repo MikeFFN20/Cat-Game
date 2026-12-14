@@ -98,7 +98,7 @@ export const SKINS = [
     theme:{ tint:[-10,4,10], hills:['#b8d4e8','#84aec9','#5884a3'], accent:'#e3f5ff' },
     particles:{ colors:['#e8c69a','#ffd35c'], dx:12, vx:55, vy:[-45,25], life:[.28,.5], r:[2,3.2] },
     jumpSound:[[330,220,.08,'triangle',.045,.02]] },
-  { id:'unicorn', name:'Unicorn',     crate:true, fur:'#ffffff', patch:'#d9a8ff', line:'#7b4aa8', eye:'#5b2f8c', extra:'unicorn', ultraRare:true, winFx:'unicorn', ambient:{ rate:0.15 },
+  { id:'unicorn', name:'Unicorn',     crate:true, fur:'#ffffff', patch:'#d9a8ff', line:'#7b4aa8', eye:'#5b2f8c', extra:'unicorn', ultraRare:true, winFx:'unicorn', ambient:{ rate:0.12, colors:['#ffd35c','#ff8fd0','#ffffff'] },
     theme:{ tint:[6,4,14], hills:['#efc2f7','#d494e8','#b06ac9'], accent:'#fff0ff', motes:'stars' },
     tail:'#ff8fd0', trail:{ color:'#ffd35c', shape:'star' }, meowPitch:1.12,
     particles:{ colors:['#ff8fd0','#ffd35c','#8fb8ff','#7fe0c0'], shape:'star', dx:14, dy:[-6,4], vx:55, vy:[-70,20], life:[.35,.6], r:[2.2,3.8] },
