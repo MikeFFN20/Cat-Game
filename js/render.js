@@ -574,19 +574,21 @@ function outlinedGrad(str, x, y, size, fill, align = 'left'){
 
 function drawWeather(){
   const G = runtime.G, H = runtime.H, w = G.wind;
+  const top = runtime.safeTop || 0;
   if (G.zone !== 2 || w.t > 1) return;
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.lineCap = 'round';
   ctx.globalAlpha = w.t > 0 ? .3 : .6;
   for (let i = 0; i < 12; i++) {
-    const x = wrap(i * 137 + w.dir * G.time * (w.t > 0 ? 90 : 420)), y = 90 + (i * 89) % (H - 160);
+    const x = wrap(i * 137 + w.dir * G.time * (w.t > 0 ? 90 : 420)), y = top + 90 + (i * 89) % (H - 160);
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - w.dir * 34, y); ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  if (w.t > 0) outlined(w.dir > 0 ? 'Wind  →' : '←  Wind', W / 2, 108, 20, 'center');
+  if (w.t > 0) outlined(w.dir > 0 ? 'Wind  →' : '←  Wind', W / 2, top + 108, 20, 'center');
 }
 
 function drawToast(G, H){
   if (!G.toast) return;
+  const top = runtime.safeTop || 0;
   // Toasts can start at different timer lengths (2.2 / 2.4 / 2.6), so derive
   // the entrance from "how long is left" rather than assuming a 2.4 start.
   const t = G.toast.t;
@@ -594,7 +596,7 @@ function drawToast(G, H){
   const fade = clamp(t < 0.3 ? t / 0.3 : age / 0.2, 0, 1);
   const slide = age < 0.2 ? -22 * (1 - age / 0.2) : 0;
   ctx.globalAlpha = fade;
-  const y = H * .24 + 64 + slide;
+  const y = H * .24 + 64 + top + slide;
   ctx.font = '700 16px Fredoka, "Trebuchet MS", sans-serif';
   const tw = ctx.measureText(G.toast.str).width;
   const pillW = tw + 52;
@@ -607,13 +609,15 @@ function drawToast(G, H){
 
 function drawHud(){
   const G = runtime.G, H = runtime.H;
+  const top = runtime.safeTop || 0;
+  const bottom = runtime.safeBottom || 0;
 
   const scorePop = clamp(1 - (G.time - G.scorePopAt) / 0.2, 0, 1);
   const fishPop  = clamp(1 - (G.time - G.fishPopAt)  / 0.2, 0, 1);
 
-  // Score with pop
+  // Score with pop — shifted below the phone notification / status bar.
   ctx.save();
-  ctx.translate(16, 40);
+  ctx.translate(16, 40 + top);
   ctx.scale(1 + scorePop * 0.3, 1 + scorePop * 0.3);
   outlined(String(G.score), 0, 0, 32);
   ctx.restore();
@@ -621,16 +625,16 @@ function drawHud(){
   // Best line — shimmer when you're currently beating it
   if (G.score > runtime.best) {
     const pulse = 0.65 + 0.35 * Math.sin(G.time * 6);
-    outlinedGrad('Best ' + G.score, 16, 62, 15, `rgba(255, 211, 92, ${pulse})`);
+    outlinedGrad('Best ' + G.score, 16, 62 + top, 15, `rgba(255, 211, 92, ${pulse})`);
   } else {
-    outlined('Best ' + Math.max(runtime.best, G.score), 16, 62, 15);
+    outlined('Best ' + Math.max(runtime.best, G.score), 16, 62 + top, 15);
   }
 
-  drawFish(28, 80, 0);
+  drawFish(28, 80 + top, 0);
 
   // Fish count with pop
   ctx.save();
-  ctx.translate(48, 86);
+  ctx.translate(48, 86 + top);
   ctx.scale(1 + fishPop * 0.3, 1 + fishPop * 0.3);
   outlined(String(G.fish), 0, 0, 17);
   ctx.restore();
@@ -640,7 +644,7 @@ function drawHud(){
     const x = 48 + ctx.measureText(String(G.fish)).width + 10;
     const age = 2.5 - G.comboTimer;
     ctx.save();
-    ctx.translate(x, 86);
+    ctx.translate(x, 86 + top);
     const pop = 1 + Math.max(0, .2 - age) * 2;
     ctx.scale(pop, pop);
     ctx.globalAlpha = clamp(G.comboTimer / .6, 0, 1);
@@ -650,12 +654,12 @@ function drawHud(){
     // Depleting combo timer bar
     const barW = 40, k = clamp(G.comboTimer / 2.5, 0, 1);
     ctx.fillStyle = 'rgba(90,31,76,.5)';
-    ctx.fillRect(x, 94, barW, 4);
+    ctx.fillRect(x, 94 + top, barW, 4);
     ctx.fillStyle = '#ffd35c';
-    ctx.fillRect(x, 94, barW * k, 4);
+    ctx.fillRect(x, 94 + top, barW * k, 4);
   }
 
-  let hudY = 108;
+  let hudY = 108 + top;
   if (G.lives > 0) {
     paw(24, hudY - 4, 5, '#fff4f8');
     outlined('×' + G.lives, 40, hudY + 4, 14);
@@ -680,29 +684,30 @@ function drawHud(){
 
   if (G.drop.warn > 0 && Math.floor(G.drop.warn * 10) % 2 === 0) {
     const wx = clamp(G.drop.x, 22, W - 22);
-    circle(wx, 34, 15, '#ff3d8b');
-    outlined('!', wx, 41, 20, 'center');
+    circle(wx, 34 + top, 15, '#ff3d8b');
+    outlined('!', wx, 41 + top, 20, 'center');
   }
 
   if (G.banner) {
     ctx.globalAlpha = clamp(G.banner.t, 0, 1);
-    outlined(G.banner.name, W / 2, H * .24, 36, 'center');
-    outlined(G.banner.line, W / 2, H * .24 + 28, 16, 'center');
-    outlined(G.banner.reward, W / 2, H * .24 + 98, 26, 'center');
+    outlined(G.banner.name, W / 2, H * .24 + top, 36, 'center');
+    outlined(G.banner.line, W / 2, H * .24 + 28 + top, 16, 'center');
+    outlined(G.banner.reward, W / 2, H * .24 + 98 + top, 26, 'center');
     ctx.globalAlpha = 1;
   }
   drawToast(G, H);
 
   if (tilt.on && runtime.mode === 'play') {
-    rr(W / 2 - 60, H - 22, 120, 8, 4, 'rgba(90,31,76,.45)');
-    circle(W / 2 + tilt.value * 54, H - 18, 7, '#fff4f8');
-    if (G.time < 3) outlined('Tilt to steer, tap for yarn', W / 2, H - 40, 18, 'center');
+    rr(W / 2 - 60, H - bottom - 22, 120, 8, 4, 'rgba(90,31,76,.45)');
+    circle(W / 2 + tilt.value * 54, H - bottom - 18, 7, '#fff4f8');
+    if (G.time < 3) outlined('Tilt to steer, tap for yarn', W / 2, H - bottom - 40, 18, 'center');
   }
 }
 
 export function render(){
   const G = runtime.G, H = runtime.H;
   const map = activeMap();
+  const top = runtime.safeTop || 0;
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   drawBackground();
   ctx.save();
@@ -763,7 +768,7 @@ export function render(){
     const k = clamp(f.t / 0.45, 0, 1);
     const ease = 1 - Math.pow(1 - k, 3);
     const startX = f.x, startY = f.y - G.camY;
-    const endX = 28, endY = 80;
+    const endX = 28, endY = 80 + top;
     const fx = startX + (endX - startX) * ease;
     const fy = startY + (endY - startY) * ease - Math.sin(k * Math.PI) * 50;
     const scale = 1 - k * 0.4;
