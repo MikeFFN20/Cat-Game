@@ -1,12 +1,9 @@
-/*
- * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
- * Non-runtime documentation comment; does not affect execution.
- */
 import { W, MAXVX, SKINS, rand, clamp, wrap } from './config.js';
 import { save, runtime } from './state.js';
 import { tilt } from './tilt.js';
 
 export const cv = document.getElementById('game');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let ctx = cv.getContext('2d');
 
 const SKIES = [
@@ -309,12 +306,6 @@ function drawItemAt(it, x, y){
     drawFish(x, y, Math.sin(it.t * 2) * .25);
   } else if (it.type === 'seed') {
     drawButterfly(x, y, it.t * 7);
-  } else if (it.type === 'feather') {
-    // Placeholder for future feather-fall
-    ctx.save(); ctx.translate(x, y + Math.sin(it.t * 4) * 3); ctx.rotate(-.5 + Math.sin(it.t * 2) * .2);
-    ctx.fillStyle = '#ff8fd0'; ctx.beginPath(); ctx.ellipse(0, 0, 10, 4, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 1.5, 0, 0, 7); ctx.fill();
-    ctx.restore();
   } else {
     drawBubble(x, y, 15);
   }
@@ -552,17 +543,17 @@ function drawHud(){
   drawFish(28, 80, 0);
   outlined(String(G.fish), 48, 86, 17);
 
-  // NEW: Draw combo text
   if (G.combo > 1) {
-    const alpha = clamp(G.comboTimer / 2.5, 0, 1);
-    const scale = 1 + (1 - alpha) * 0.5;
+    ctx.font = '700 17px Fredoka, "Trebuchet MS", sans-serif';
+    const x = 48 + ctx.measureText(String(G.fish)).width + 10;
+    const age = 2.5 - G.comboTimer;
     ctx.save();
-    ctx.translate(60, 86);
-    ctx.scale(scale, scale);
-    ctx.globalAlpha = alpha;
+    ctx.translate(x, 86);
+    const pop = 1 + Math.max(0, .2 - age) * 2;
+    ctx.scale(pop, pop);
+    ctx.globalAlpha = clamp(G.comboTimer / .6, 0, 1);
     outlined('×' + G.combo, 0, 0, 18, 'left');
     ctx.restore();
-    ctx.globalAlpha = 1;
   }
 
   let hudY = 108;
@@ -614,7 +605,7 @@ export function render(){
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   drawBackground();
   ctx.save();
-  if (G.shake > 0) ctx.translate(rand(-6, 6) * G.shake * 3, rand(-6, 6) * G.shake * 3);
+  if (G.shake > 0 && !reducedMotion.matches) ctx.translate(rand(-6, 6) * G.shake * 3, rand(-6, 6) * G.shake * 3);
   for (const q of G.plats) drawPlat(q);
   for (const it of G.items) drawItem(it);
   for (const f of G.foes) drawFoe(f);

@@ -1,12 +1,8 @@
-/*
- * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
- * Non-runtime documentation comment; does not affect execution.
- */
 import { UPGRADES, SKINS, MISSIONS, ZONES, FISH_PRIZES, CAT_CHANCE } from './config.js';
 import { save, persist, runtime, fillMissions, saveBest } from './state.js';
 import { initAudio, sfx, tone } from './audio.js';
 import { tilt } from './tilt.js';
-import { newGame, fly } from './sim.js';
+import { newGame, fly, earn } from './sim.js';
 import { preview } from './render.js';
 
 export const $ = id => document.getElementById(id);
@@ -241,14 +237,13 @@ export function startGame(){
   if (document.activeElement) document.activeElement.blur();
 }
 
-export function endGame(){
+export function endGame(quit = false){
   const G = runtime.G;
   const record = G.score > runtime.best;
   const distance = Math.floor(G.score / 100);
-  G.fish += distance; save.wallet += distance;
-  persist();
+  if (distance) earn(distance);
   if (record) { runtime.best = G.score; saveBest(runtime.best); }
-  $('overTitle').textContent = G.p.hit ? 'Cucumber!' : 'Mrrow, you fell';
+  $('overTitle').textContent = quit ? 'Run ended' : G.p.hit ? 'Cucumber!' : 'Mrrow, you fell';
   $('finalScore').textContent = G.score;
   $('bestLine').textContent = record ? 'New best!' : 'Best: ' + runtime.best;
   $('runLine').textContent = 'Reached ' + ZONES[G.zone].name + '. Earned ' + G.fish + ' fish' + (distance ? ', ' + distance + ' of them for your score.' : '.') + (G.gotCrates ? (G.gotCrates > 1 ? ' Your ' + G.gotCrates + ' crates are' : ' Your crate is') + ' waiting in the main menu.' : '');
@@ -258,6 +253,10 @@ export function endGame(){
 }
 
 export function togglePause(){
-  if (runtime.mode === 'play') { releaseAll(); refreshMissions(); setMode('paused'); }
+  if (runtime.mode === 'play') {
+    // Keep a record safe if the tab is closed while paused or in the background.
+    saveBest(Math.max(runtime.best, runtime.G.score));
+    releaseAll(); refreshMissions(); setMode('paused');
+  }
   else if (runtime.mode === 'paused' && $('rotate').hidden) { releaseAll(); keepAwake(); setMode('play'); }
 }
