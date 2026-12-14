@@ -25,7 +25,7 @@ export function newGame(){
     zone: 0, magnet: false, bouncy: false, fish: 0, kills: 0, lives: save.up.lives, banner: null, toast: null,
     wind: { t: 4, dir: 1, force: 0 }, drop: { t: 4, warn: 0, x: 0 },
     crateAt: 0, crateWindow: CRATE_FROM, gotCrates: 0,
-    combo: 0, comboTimer: 0, // NEW: Combo tracking
+    combo: 0, comboTimer: 0,
   };
   runtime.G = G;
   G.plats.push(makePlat(W / 2 - 60, 0, 120, 'grass'));
@@ -48,8 +48,7 @@ export function generate(){
 
     let type = 'grass';
     const r = Math.random();
-    
-    // NEW: Golden platform spawn chance
+
     if (zone >= 1 && h > 2000 && G.prevPathSolid && Math.random() < 0.04) {
       type = 'golden';
     } else if (h > 900 && r < (zone === 0 ? 0.07 : 0.1 + 0.28 * d)) {
@@ -69,7 +68,7 @@ export function generate(){
 
     if (type === 'grass') {
       const q = Math.random(), luck = save.up.luck;
-      const springRate = 0.048;
+      const springRate = 0.048 + 0.014 * save.up.bouncy;
       const powerRate = 0.062 + 0.016 * luck;
       if (G.crateAt && G.score >= G.crateAt) {
         G.items.push({ x: x + w / 2, y: y - 34, type: 'crate', t: 0 });
@@ -122,7 +121,6 @@ export function burst(x, y, color, n, speed = 180){
 
 export const floatText = (x, y, str) => runtime.G.texts.push({ x, y, str, life: .9 });
 
-/* Per-cat particles are defined in config.js */
 function spawnSkinEffect(x, y, mode = 'jump'){
   const G = runtime.G, fx = skinById(save.skin).particles;
   if (!fx) return;
@@ -194,11 +192,9 @@ export function fly(seconds){
 }
 
 function throwYarn(){
-  const G = runtime.G, p = G.p, lv = save.up.yarn;
-  const make = (dx, vx) => G.shots.push({ x: wrap(p.x + dx), y: p.y - 34, vx, life: .8, r: lv >= 2 ? 9 : 6, pierce: lv >= 3, hit: new Set() });
-  make(0, 0);
-  if (lv >= 4) { make(0, -190); make(0, 190); }
-  G.cool = lv >= 1 ? .15 : .22;
+  const G = runtime.G, p = G.p;
+  G.shots.push({ x: wrap(p.x), y: p.y - 34, vx: 0, life: .8, r: 6, pierce: false, hit: new Set() });
+  G.cool = 0.22;
   sfx.shoot();
 }
 
@@ -221,7 +217,7 @@ function rescue(){
   G.lives--;
   Object.assign(p, { y: G.camY + runtime.H * .7, vx: 0, vy: -760, hit: false, spin: 0, inv: 2.8, postFlightBounce: false });
   fly(1.8);
-  p.postFlightBounce = false; 
+  p.postFlightBounce = false;
   G.foes = G.foes.filter(f => f.y < G.camY - 100);
   G.toast = { str: 'Nine Lives! Back you go', t: 2.2 };
   sfx.power(); sfx.meow();
@@ -232,7 +228,6 @@ export function update(dt){
   const G = runtime.G, p = G.p, H = runtime.H, input = runtime.input;
   G.time += dt;
 
-  // NEW: Combo timer logic
   if (G.comboTimer > 0) {
     G.comboTimer -= dt;
     if (G.comboTimer <= 0) G.combo = 0;
@@ -276,8 +271,18 @@ export function update(dt){
   } else p.vy = Math.min(p.vy + GRAV * dt, MAXFALL);
   p.y += p.vy * dt;
 
+  const skinFx = skinById(save.skin).ambient;
+  if (skinFx && Math.random() < skinFx.rate) {
+    G.parts.push({
+      x: p.x + rand(-8, 8), y: p.y, vx: rand(-20, 20), vy: rand(20, 60),
+      life: rand(.3, .5), max: .5, r: rand(1.5, 2.5),
+      color: skinFx.colors[Math.floor(Math.random() * skinFx.colors.length)],
+      shape: 'star'
+    });
+  }
+
   const windPush = p.hit ? 0 : w.force;
-  const totalVx = clamp(p.vx + windPush, -MAXVX, MAXVX); 
+  const totalVx = clamp(p.vx + windPush, -MAXVX, MAXVX);
   p.x = wrap(p.x + totalVx * dt);
 
   p.inv = Math.max(0, p.inv - dt);
@@ -285,16 +290,6 @@ export function update(dt){
 
   p.squashV += (-420 * p.squash - 16 * p.squashV) * dt;
   p.squash += p.squashV * dt;
-
-  const skin = skinById(save.skin);
-  if (skin.ambient && Math.random() < skin.ambient.rate) {
-    // Cats with their own ambient colors leave a glitter trail; the rest sparkle around the body.
-    const trail = !!skin.ambient.colors, colors = skin.ambient.colors || skin.particles.colors;
-    G.parts.push({ x: p.x + (trail ? rand(-8, 8) : rand(-22, 22)), y: p.y - (trail ? 0 : rand(0, 48)),
-      vx: trail ? rand(-20, 20) : rand(-18, 18), vy: trail ? rand(20, 60) : rand(-30, 20),
-      life: trail ? rand(.3, .5) : rand(.25, .45), max: trail ? .5 : .45,
-      color: colors[Math.floor(Math.random() * colors.length)], r: trail ? rand(1.5, 2.5) : rand(1.6, 2.6), shape: 'star' });
-  }
 
   for (const q of G.plats) {
     if (q.type === 'mover') {
@@ -335,7 +330,8 @@ export function update(dt){
         land.dipV = 150;
         if (land.spring) {
           land.sprung = .4; progress('spring');
-          bounce(G.bouncy ? SPRING * 1.22 : SPRING);
+          const bouncyMult = 1 + 0.16 * save.up.bouncy + (G.bouncy ? 0.22 : 0);
+          bounce(SPRING * bouncyMult);
           sfx.spring(); sfx.meow();
           burst(p.x, p.y, '#dcc2ff', 10);
         } else {
@@ -374,14 +370,13 @@ export function update(dt){
     if (Math.abs(wrapDx(p.x, it.x)) < 28 && Math.abs(p.y - 18 - it.y) < 34) {
       it.got = true;
       if (it.type === 'star') {
-        // NEW: Combo multiplier logic
         G.combo = Math.min(G.combo + 1, 5);
         G.comboTimer = 2.5;
         const gain = G.combo;
-        earn(gain); 
-        G.bonus += 25 * gain; 
-        floatText(it.x, it.y, `+${gain} fish${G.combo > 1 ? ' ×'+G.combo : ''}`); 
-        burst(it.x, it.y, '#ffd35c', 9); 
+        earn(gain);
+        G.bonus += 25 * gain;
+        floatText(it.x, it.y, `+${gain} fish${G.combo > 1 ? ' ×'+G.combo : ''}`);
+        burst(it.x, it.y, '#ffd35c', 9);
         sfx.star();
       }
       if (it.type === 'crate') {
@@ -433,7 +428,7 @@ export function update(dt){
   G.camY = Math.min(G.camY, p.y - H * 0.25);
 
   if (!p.hit) G.height = Math.max(G.height, -p.y);
-  
+
   const newScore = Math.floor(G.height / 10) + G.bonus;
   if (newScore !== G.score) {
     G.score = newScore;
