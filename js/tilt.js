@@ -1,7 +1,3 @@
-/*
- * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
- * Non-runtime documentation comment; does not affect execution.
- */
 import { initAudio } from './audio.js';
 
 const TILT_DEAD = 1.5, TILT_FULL = 18;
