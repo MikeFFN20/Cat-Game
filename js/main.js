@@ -1,9 +1,5 @@
-/*
- * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
- * Non-runtime documentation comment; does not affect execution.
- */
 import { W, STEP, clamp } from './config.js';
-import { runtime } from './state.js';
+import { runtime, saveBest } from './state.js';
 import { initAudio, muted, setMuted } from './audio.js';
 import { tilt, withTilt } from './tilt.js';
 import { newGame, update, setGameOverHandler } from './sim.js';
@@ -83,6 +79,9 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   fireBtn.addEventListener(type, e => { if (pointers.delete(e.pointerId)) syncInput(); });
 }
 
+addEventListener('pagehide', () => {
+  if (runtime.mode === 'play' || runtime.mode === 'paused') saveBest(Math.max(runtime.best, runtime.G.score));
+});
 stage.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => { if (runtime.mode === 'play') togglePause(); else releaseAll(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && runtime.mode === 'play') togglePause(); });
@@ -119,7 +118,7 @@ $('wear').onclick = () => {
   const id = getWon();
   if (id) { wear(id); clearWon(); $('wear').hidden = true; }
 };
-$('quit').onclick = () => { if (runtime.mode === 'paused') endGame(); };
+$('quit').onclick = () => { if (runtime.mode === 'paused') endGame(true); };
 document.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { b.blur(); openShop(b.dataset.shop); });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   setShopTab(b.dataset.tab);
@@ -131,9 +130,10 @@ refreshCrates();
 
 $('resume').onclick = togglePause;
 $('pause').onclick = e => { e.currentTarget.blur(); togglePause(); };
+const showMute = () => { $('mute').textContent = muted ? '✕' : '♪'; };
+showMute();
 $('mute').onclick = e => {
-  setMuted(!muted); initAudio();
-  e.currentTarget.textContent = muted ? '✕' : '♪';
+  setMuted(!muted); initAudio(); showMute();
   e.currentTarget.blur();
 };
 
