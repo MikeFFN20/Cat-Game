@@ -3,12 +3,25 @@ import { initAudio } from './audio.js';
 const TILT_DEAD = 1.5, TILT_FULL = 18;
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-export const tilt = { on:false, listening:false, deg:0, value:0, invert:false, lastMotion:-1e9, samples:0 };
-try { tilt.invert = localStorage.getItem('kitty-invert') === '1'; } catch (e) {}
+export const tilt = { on:false, listening:false, deg:0, value:0, invert:false, sensitivity:1.0, lastMotion:-1e9, samples:0 };
+try {
+  tilt.invert = localStorage.getItem('kitty-invert') === '1';
+  const s = parseFloat(localStorage.getItem('kitty-tilt-sens'));
+  if (Number.isFinite(s) && s > 0) tilt.sensitivity = s;
+} catch (e) {}
+
+/* Persist the tilt sensitivity slider (0.5–2.0). Higher = more responsive. */
+export function setTiltSensitivity(v){
+  tilt.sensitivity = v;
+  try { localStorage.setItem('kitty-tilt-sens', String(v)); } catch (e) {}
+}
 
 function feedTilt(deg){
   tilt.samples++;
-  tilt.deg += (deg - tilt.deg) * .35;
+  // Apply sensitivity to the incoming angle before smoothing, so the dead zone
+  // shrinks proportionally at higher settings (what players expect).
+  const adj = deg * tilt.sensitivity;
+  tilt.deg += (adj - tilt.deg) * .35;
   const m = Math.abs(tilt.deg) - TILT_DEAD;
   const v = m <= 0 ? 0 : Math.sign(tilt.deg) * Math.min(1, m / (TILT_FULL - TILT_DEAD));
   tilt.value = tilt.invert ? -v : v;
