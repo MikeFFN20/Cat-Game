@@ -11,7 +11,6 @@ import { preview } from './render.js';
 
 export const $ = id => document.getElementById(id);
 
-// Detect primary touch-only devices without hiding keyboard hints on hybrid touch laptops
 export const touchDevice = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
 
 let shopTab = 'up', shopFrom = 'menu';
@@ -100,7 +99,6 @@ export function wear(id){
   save.skin = id; persist(); initAudio(); sfx.meow();
 }
 
-/* ---------- opening crates ---------- */
 let spinning = false, won = null, spinRun = 0;
 const lockedCats = () => SKINS.filter(k => k.crate && !save.skins.includes(k.id));
 
@@ -208,7 +206,6 @@ export function closeShop(){ setMode(shopFrom); refreshMoney(); refreshMissions(
 export function closeCrates(){ spinning = false; spinRun++; setMode('menu'); refreshMoney(); refreshCrates(); }
 export function goHome(){ fillMissions(); newGame(); setMode('menu'); refreshMoney(); refreshCrates(); }
 
-/* ---------- flow ---------- */
 export function setMode(m){
   runtime.mode = m;
   $('menu').hidden = m !== 'menu';
