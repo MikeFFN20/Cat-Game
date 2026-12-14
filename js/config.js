@@ -25,17 +25,14 @@ export const zoneAt = h => { let i = 0; while (i < ZONES.length - 1 && h >= ZONE
 export const UPGRADES = [
   { id:'wings',  name:'Butterfly Wings', cost:[25,60,120,220,350], text:['Longer flights','Longer flights','Longer flights','Longer flights','Longest flights'] },
   { id:'bubble', name:'Bubble',          cost:[40,120,300],        text:['Popping it blasts nearby baddies','A much bigger blast','Takes two hits'] },
-  { id:'yarn',   name:'Yarn',            cost:[25,60,140,260],     text:['Faster throws','Bigger yarn balls','Yarn goes through baddies','Throws three at once'] },
+  { id:'bouncy', name:'Bouncy Springs',  cost:[25,60,140,260,420], text:['Higher springs','Even higher springs','Super springs','Mega springs','Maximum spring height'] },
   { id:'magnet', name:'Fish Magnet',     cost:[30,70,150,280],     text:['Pulls in nearby fish','Wider pull','Wider pull','Widest pull'] },
   { id:'luck',   name:'Lucky Paws',      cost:[35,75,140,240,380], text:['More power-ups','More power-ups','More power-ups','More power-ups','Most power-ups'] },
   { id:'head',   name:'Head Start',      cost:[80,200,400],        text:['Begin each run with a short flight','A longer opening flight','Fly straight to the higher rooftops'] },
   { id:'lives',  name:'Nine Lives',      cost:[500],               text:['One rescue per run'] },
 ];
 
-/* ---------- cats ----------
-   Everything about a cat's colors, particles and sounds lives in its entry.
-   Anything left out falls back to SKIN_DEFAULTS.
-   A sound note is [from Hz, to Hz, seconds, wave, volume, delay]; leave delay out for a hard start. */
+/* ---------- cats ---------- */
 export const SKIN_DEFAULTS = {
   yarn:['#ff3d8b','#ffd0e4'], trail:{ color:'#ffd0f0' }, meowPitch:1,
   shootSound:[900,300,.09,'square',.05], jumpSound:[], specialSound:[],
@@ -49,7 +46,7 @@ export const SKINS = [
   { id:'tux',     name:'Tuxedo',      cost:90,  fur:'#fffaf6', patch:'#3b3150', line:'#2a1838', eye:'#2a1838', cap:true,
     theme:{ tint:[-14,-12,10], hills:['#d8b4dc','#b888c4','#925ea3'], accent:'#f4eeff' },
     jumpSound:[[587,880,.1,'sine',.038,.02]] },
-  { id:'void',    name:'Void Cat',    cost:150, fur:'#33264a', patch:'#4a3a68', line:'#c7b2ee', eye:'#ffd35c', ambient:{ rate:0.15 },
+  { id:'void',    name:'Void Cat',    cost:150, fur:'#33264a', patch:'#4a3a68', line:'#c7b2ee', eye:'#ffd35c',
     theme:{ tint:[-32,-28,16], hills:['#b59be0','#8c6ec4','#66489e'], accent:'#e5d4ff', motes:'stars' },
     trail:{ color:'#c7b2ee' }, meowPitch:.88,
     particles:{ colors:['#ffd35c','#c7b2ee'], shape:'star', dx:14, vx:45, vy:[-40,20], life:[.35,.6], r:[2,3.4] },
@@ -87,7 +84,7 @@ export const SKINS = [
     particles:{ colors:['#a8ecff','#9be870'], dx:12, vx:55, vy:[-50,25], life:[.3,.55], r:[2.2,3.6] },
     jumpSound:[[165,310,.11,'triangle',.07]],
     specialSound:[[180,420,.16,'triangle',.075]] },
-  { id:'wizard',  name:'Wizard',      crate:true, fur:'#e9e4f5', patch:'#8c7bc4', line:'#3b2a6e', eye:'#4a2fb0', extra:'wizard', ambient:{ rate:0.15 },
+  { id:'wizard',  name:'Wizard',      crate:true, fur:'#e9e4f5', patch:'#8c7bc4', line:'#3b2a6e', eye:'#4a2fb0', extra:'wizard',
     theme:{ tint:[-18,-16,22], hills:['#c9aef2','#9e7ce0','#7552ba'], accent:'#f3d9ff', motes:'stars' },
     yarn:['#7b4be0','#f3d9ff'], trail:{ color:'#ffd0f0', shape:'star' },
     particles:{ colors:['#ffd35c','#b77bff','#ffffff'], shape:'star', dx:14, dy:[-6,4], vx:55, vy:[-70,20], life:[.35,.6], r:[2.2,3.8] },
@@ -98,24 +95,27 @@ export const SKINS = [
     theme:{ tint:[-10,4,10], hills:['#b8d4e8','#84aec9','#5884a3'], accent:'#e3f5ff' },
     particles:{ colors:['#e8c69a','#ffd35c'], dx:12, vx:55, vy:[-45,25], life:[.28,.5], r:[2,3.2] },
     jumpSound:[[330,220,.08,'triangle',.045,.02]] },
-  { id:'unicorn', name:'Unicorn',     crate:true, fur:'#ffffff', patch:'#d9a8ff', line:'#7b4aa8', eye:'#5b2f8c', extra:'unicorn', ultraRare:true, winFx:'unicorn', ambient:{ rate:0.12, colors:['#ffd35c','#ff8fd0','#ffffff'] },
+  { id:'unicorn', name:'Unicorn',     crate:true, ultraRare:true, winFx:'unicorn', fur:'#ffffff', patch:'#d9a8ff', line:'#7b4aa8', eye:'#5b2f8c', extra:'unicorn',
     theme:{ tint:[6,4,14], hills:['#efc2f7','#d494e8','#b06ac9'], accent:'#fff0ff', motes:'stars' },
     tail:'#ff8fd0', trail:{ color:'#ffd35c', shape:'star' }, meowPitch:1.12,
     particles:{ colors:['#ff8fd0','#ffd35c','#8fb8ff','#7fe0c0'], shape:'star', dx:14, dy:[-6,4], vx:55, vy:[-70,20], life:[.35,.6], r:[2.2,3.8] },
+    ambient:{ rate:0.12, colors:['#ffd35c','#ff8fd0','#ffffff'] },
     jumpSound:[[880,1480,.13,'triangle',.045,.015],[1175,1760,.12,'sine',.035,.055]],
     specialSound:[[660,1320,.18,'sine',.05,0],[990,1760,.22,'triangle',.045,.06]],
     shootSound:[1150,480,.11,'sine',.06] },
-  { id:'galaxy',  name:'Galaxy',      crate:true, fur:'#2b2466', patch:'#6a4fd0', line:'#8fe8ff', eye:'#8fe8ff', extra:'galaxy', ambient:{ rate:0.15 },
+  { id:'galaxy',  name:'Galaxy',      crate:true, ultraRare:true, fur:'#2b2466', patch:'#6a4fd0', line:'#8fe8ff', eye:'#8fe8ff', extra:'galaxy',
     theme:{ tint:[-34,-26,28], hills:['#9d98eb','#706bc9','#4b46a3'], accent:'#b8f2ff', motes:'stars' },
     yarn:['#4a8cff','#c7e8ff'], trail:{ color:'#8fe8ff', shape:'star' },
     particles:{ colors:['#8fe8ff','#fff6b0','#b894ff'], shape:'star', dx:14, dy:[-6,4], vx:55, vy:[-70,20], life:[.35,.6], r:[2.2,3.8] },
+    ambient:{ rate:0.12, colors:['#8fe8ff','#fff6b0','#b894ff'] },
     jumpSound:[[740,1320,.14,'sine',.045,.02]],
     specialSound:[[660,1320,.18,'sine',.05,0],[990,1760,.22,'triangle',.045,.06]],
     shootSound:[1280,360,.1,'triangle',.06] },
-  { id:'king',    name:'Golden King', crate:true, fur:'#ffe9a8', patch:'#f2b732', line:'#8a5200', eye:'#5a3200', extra:'king',
+  { id:'king',    name:'Golden King', crate:true, ultraRare:true, fur:'#ffe9a8', patch:'#f2b732', line:'#8a5200', eye:'#5a3200', extra:'king',
     theme:{ tint:[16,10,-14], hills:['#f7cf86','#e3aa4f','#bf842a'], accent:'#fff2b2', motes:'stars' },
     yarn:['#e5a217','#fff4b8'], trail:{ color:'#ffd0f0', shape:'star' },
     particles:{ colors:['#ffd35c'], shape:'star', dx:14, vx:50, vy:[-55,20], life:[.32,.58], r:[2.2,3.6] },
+    ambient:{ rate:0.10, colors:['#ffd35c','#fff6b0','#ffb347'] },
     jumpSound:[[1046,1568,.14,'triangle',.045,.02]],
     specialSound:[[784,1175,.14,'triangle',.055,0],[1175,1568,.2,'triangle',.05,.07]] },
 ];
