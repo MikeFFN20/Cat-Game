@@ -7,6 +7,7 @@ import { cv, render } from './render.js';
 import {
   $, touchDevice, keys, pointers, releaseAll,
   refreshMoney, refreshCrates, renderShop, setShopTab, openShop, closeShop,
+  renderCosmetics, setCosTab, openCosmetics, closeCosmetics,
   openCrates, closeCrates, spin, wear, getWon, clearWon,
   setMode, startGame, endGame, togglePause, goHome
 } from './ui.js';
@@ -26,6 +27,7 @@ function syncInput(){
 
 addEventListener('keydown', e => {
   if (runtime.mode === 'shop') { if (e.code === 'Escape' && !e.repeat) closeShop(); return; }
+  if (runtime.mode === 'cosmetics') { if (e.code === 'Escape' && !e.repeat) closeCosmetics(); return; }
   if (runtime.mode === 'crate') { if (e.code === 'Escape' && !e.repeat) closeCrates(); return; }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) togglePause(); return; }
   if (runtime.mode === 'menu' || runtime.mode === 'over') {
@@ -125,6 +127,8 @@ if (tiltSens) {
 $('again').onclick = startGame;
 $('home').onclick = goHome;
 $('back').onclick = closeShop;
+$('cosmeticsButton').onclick = e => { e.currentTarget.blur(); openCosmetics(); };
+$('cosBack').onclick = closeCosmetics;
 $('crateButton').onclick = e => { e.currentTarget.blur(); openCrates(); };
 $('spin').onclick = spin;
 $('crateBack').onclick = closeCrates;
@@ -137,6 +141,10 @@ document.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { b.blur
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   setShopTab(b.dataset.tab);
   renderShop();
+});
+document.querySelectorAll('[data-cos]').forEach(b => b.onclick = () => {
+  setCosTab(b.dataset.cos);
+  renderCosmetics();
 });
 
 refreshMoney();
