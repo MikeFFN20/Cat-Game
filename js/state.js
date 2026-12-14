@@ -1,19 +1,27 @@
 import { UPGRADES, SKINS, MISSIONS, ZONES } from './config.js';
 
+const SAVE_VERSION = 2;
 const count = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+
+function upgradeSave(s, fromVersion){
+  return s;
+}
 
 function loadSave(){
   let s = {};
   try {
-    // Older saves end in "|<checksum>". Strip it and read the JSON.
     const raw = localStorage.getItem('kitty-save');
     if (raw) s = JSON.parse(raw.replace(/\|[0-9a-f]+$/, '')) || {};
   } catch (e) {}
-  
+
+  const ver = count(s.saveVersion) || 1;
+  if (ver <= SAVE_VERSION) s = upgradeSave(s, ver);
+
   const up = {};
   for (const u of UPGRADES) up[u.id] = Math.min(count(s.up && s.up[u.id]), u.cost.length);
   const skins = SKINS.map(k => k.id).filter(id => id === 'ginger' || (Array.isArray(s.skins) && s.skins.includes(id)));
   return {
+    saveVersion: SAVE_VERSION,
     wallet: count(s.wallet), up, skins, crates: count(s.crates),
     skin: skins.includes(s.skin) ? s.skin : 'ginger',
     done: count(s.done), bestZone: Math.min(count(s.bestZone), ZONES.length - 1),
@@ -24,7 +32,10 @@ function loadSave(){
 export const save = loadSave();
 
 export function persist(){
-  try { localStorage.setItem('kitty-save', JSON.stringify(save)); } catch (e) {}
+  try {
+    const prev = JSON.parse(localStorage.getItem('kitty-save') || '{}') || {};
+    localStorage.setItem('kitty-save', JSON.stringify({ ...prev, ...save }));
+  } catch (e) {}
 }
 
 export function loadBest(){
