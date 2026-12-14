@@ -126,6 +126,111 @@ export const SKINS = [
 const LOOKS = new Map(SKINS.map(k => [k.id, { ...SKIN_DEFAULTS, ...k }]));
 export const skinById = id => LOOKS.get(id) || LOOKS.get('ginger');
 
+/* ---------- maps ----------
+   A map is a world: sky/hills theme, platform and foe colors, and audio. Cosmetic only.
+   theme null = use the worn cat's own theme (the classic look).
+   ambient notes are semitones above root (null = rest), one every `step` seconds.
+   sfx entries replace the base sound of that sfx key: [from Hz, to Hz, seconds, wave, volume, delay]. */
+const CUKE = { body:'#4fae45', dark:'#1f5c2c', eye:'#fff', pupil:'#14240f', accent:'#a6e07c' };
+
+export const DEFAULT_MAP = {
+  id:'default', name:'Classic', cost:0, theme:null,
+  plat:{
+    grass: { base:'#b8336f', top:'#ff5fa2', trim:'#ffc0da', paw:'#fff4f8' },
+    mover: { base:'#6a3fc4', top:'#9a6cf0', trim:'#d5c1ff', eye:'#fff', pupil:'#2a1040' },
+    plank: { base:'#94663c', top:'#c99562', trim:'#e8c69a', crack:'#5c3a1e' },
+    cloud: { base:'#d4588f', top:'#fff', trim:'#ffb3d1' },
+    golden:{ base:'#b8860b', top:'#ffd700', trim:'#fff8dc', paw:'#fff8dc', glint:'#ffffff' },
+    spring:{ base:'#8f4be0', top:'#dcc2ff', trim:'#fff' },
+  },
+  foe:{
+    cuke: CUKE,
+    rock: { body:'#9a86b0', dark:'#3d2a55', accent:'#77618f' },
+    // eye and accent are the saucer's two blinking lights
+    ufo:  { body:'#c9d6ff', dark:'#3d2a6b', eye:'#ffd35c', accent:'#ff4f9a', shield:'rgba(190,240,255,.8)' },
+    drop: CUKE,
+  },
+  audio:{},
+};
+
+export const MAPS = [
+  { id:'reef', name:'Coral Reef', cost:1000,
+    theme:{ tint:[-140,25,20], hills:['#62c4c4','#3a98aa','#236c8c'], accent:'#e0fcff', motes:'bubbles' },
+    plat:{
+      grass: { base:'#b8473f', top:'#ff7a68', trim:'#ffc2b0', paw:'#fff1e8' },
+      mover: { base:'#d9691c', top:'#ff9d3d', trim:'#ffe0ad', eye:'#fff', pupil:'#2a1a08' },
+      plank: { base:'#5d5146', top:'#8d7b66', trim:'#c4b292', crack:'#332a20' },
+      cloud: { base:'#4fa9c4', top:'#e6fdff', trim:'#a5e6f2' },
+      golden:{ base:'#a87c12', top:'#f7c928', trim:'#fff5cc', paw:'#fff5cc', glint:'#ffffff' },
+      spring:{ base:'#e0488a', top:'#ffc4de', trim:'#e6fdff' },
+    },
+    foe:{
+      cuke: { body:'#a8558f', dark:'#4f1d48', eye:'#fff', pupil:'#24091f', accent:'#e59ac9' },
+      rock: { body:'#5f8a88', dark:'#1c3d42', accent:'#426866' },
+      ufo:  { body:'#ffd35c', dark:'#7a4a10', eye:'#8ff0ff', accent:'#ff6f59', shield:'rgba(200,255,250,.85)' },
+      drop: { body:'#7b4fb0', dark:'#2f1a55', eye:'#fff', pupil:'#140a28', accent:'#bd9ae6' },
+    },
+    audio:{
+      ambient:{ root:196, notes:[0,4,7,11,14,11,7,4], step:.42, wave:'sine', vol:.035 },
+      sfx:{
+        jump:  [220,620,.14,'sine',.12],
+        puff:  [600,1400,.13,'sine',.07],
+        stomp: [420,90,.2,'sine',.18],
+      },
+    },
+  },
+  { id:'frost', name:'Frosty Peaks', cost:1000,
+    theme:{ tint:[-80,20,35], hills:['#e8f4ff','#bfd9f4','#8fb1dc'], accent:'#ffffff', motes:'snow' },
+    plat:{
+      grass: { base:'#4a7fb5', top:'#eef8ff', trim:'#ffffff', paw:'#6fa3d6' },
+      mover: { base:'#2f6f9e', top:'#58b4dc', trim:'#cdf1ff', eye:'#fff', pupil:'#0c2438' },
+      plank: { base:'#6d8fb3', top:'#a9d6ee', trim:'#e4f7ff', crack:'#355878' },
+      cloud: { base:'#8f86cf', top:'#f4f1ff', trim:'#cfc8f5' },
+      golden:{ base:'#a9841c', top:'#f4cf45', trim:'#fff9dc', paw:'#fff9dc', glint:'#ffffff' },
+      spring:{ base:'#d9486b', top:'#ffc9d5', trim:'#ffffff' },
+    },
+    foe:{
+      cuke: { body:'#3e9c86', dark:'#154a40', eye:'#fff', pupil:'#082420', accent:'#9be3cf' },
+      rock: { body:'#b7d4ec', dark:'#3c5f88', accent:'#8fb3d6' },
+      ufo:  { body:'#dbe7f5', dark:'#2f4a70', eye:'#7ff0ff', accent:'#ff6f91', shield:'rgba(255,255,255,.85)' },
+      drop: { body:'#5aa9d6', dark:'#1d4d73', eye:'#fff', pupil:'#0a2238', accent:'#c2ecff' },
+    },
+    audio:{
+      ambient:{ root:523.25, notes:[0,7,12,16,19,null,16,null,12,7,null,null], step:.3, wave:'triangle', vol:.02 },
+      sfx:{
+        jump:  [520,980,.09,'triangle',.08],
+        crack: [1200,300,.14,'triangle',.09],
+        star:  [1320,1980,.14,'sine',.07],
+      },
+    },
+  },
+  { id:'autumn', name:'Autumn Woods', cost:1000,
+    theme:{ tint:[5,-35,-105], hills:['#d8904a','#b0612e','#7f3f20'], accent:'#ffd36b', motes:'leaves' },
+    plat:{
+      grass: { base:'#6e3b1f', top:'#c4622d', trim:'#f0a75a', paw:'#ffe8c4' },
+      mover: { base:'#4f6b25', top:'#7d9c3a', trim:'#cfe28c', eye:'#fff', pupil:'#1c2608' },
+      plank: { base:'#5a3a26', top:'#8a5c3b', trim:'#c29468', crack:'#2e1b0f' },
+      cloud: { base:'#c9965a', top:'#fff3dc', trim:'#f2cf95' },
+      golden:{ base:'#a67410', top:'#ffc61a', trim:'#fff3c4', paw:'#fff3c4', glint:'#ffffff' },
+      spring:{ base:'#b5302f', top:'#ffb3a1', trim:'#fff3dc' },
+    },
+    foe:{
+      cuke: { body:'#6f9a2e', dark:'#2f4710', eye:'#fff', pupil:'#141f05', accent:'#bfdd74' },
+      rock: { body:'#8f6a50', dark:'#3b2416', accent:'#6e4d37' },
+      ufo:  { body:'#e8b36b', dark:'#5a2f14', eye:'#fff0a8', accent:'#d9482f', shield:'rgba(255,230,180,.85)' },
+      drop: { body:'#d9822b', dark:'#6b350c', eye:'#fff', pupil:'#2b1503', accent:'#ffc27a' },
+    },
+    audio:{
+      ambient:{ root:146.83, notes:[0,7,10,14,15,14,10,7], step:.5, wave:'triangle', vol:.03 },
+      sfx:{
+        jump:  [190,380,.11,'triangle',.14],
+        crack: [240,70,.2,'sawtooth',.09],
+        stomp: [300,70,.2,'square',.09],
+      },
+    },
+  },
+];
+
 /* ---------- crates ---------- */
 export const CRATE_CHANCE = 0.4, CRATE_FROM = 800, CRATE_EVERY = 200;
 export const CRATE_LEAD = 50, CRATE_SPREAD = 115;
