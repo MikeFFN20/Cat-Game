@@ -1,7 +1,3 @@
-/*
- * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
- * Non-runtime documentation comment; does not affect execution.
- */
 /* ---------- tuning (world units = CSS px at 420 wide, seconds) ---------- */
 export const W = 420;
 export const GRAV = 1800, JUMP = 780, SPRING = 1250, STOMP = 850, MAXFALL = 1000;
