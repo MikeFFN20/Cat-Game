@@ -1,43 +1,13 @@
-/*
- * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
- * Non-runtime documentation comment; does not affect execution.
- */
 import { UPGRADES, SKINS, MISSIONS, ZONES } from './config.js';
 
 const count = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 
-// Simple string hashing function for tamper detection
-function hash(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16);
-}
-
-const SECRET = 'kitty_secret_salt_2024'; // Change this to your own random string
-
 function loadSave(){
   let s = {};
-  try { 
+  try {
+    // Older saves end in "|<checksum>". Strip it and read the JSON.
     const raw = localStorage.getItem('kitty-save');
-    if (raw) {
-      const parts = raw.split('|');
-      if (parts.length === 2) {
-        // 1. Check if it's the new secure format
-        if (hash(parts[0] + SECRET) === parts[1]) {
-          s = JSON.parse(parts[0]) || {};
-        }
-      } else {
-        // 2. It's the old un-hashed format. Migrate it!
-        try {
-          s = JSON.parse(raw) || {};
-          // We don't persist here; the game will automatically persist the new format
-          // the moment the player earns a fish, buys an upgrade, etc.
-        } catch(e) {}
-      }
-    }
+    if (raw) s = JSON.parse(raw.replace(/\|[0-9a-f]+$/, '')) || {};
   } catch (e) {}
   
   const up = {};
@@ -54,11 +24,7 @@ function loadSave(){
 export const save = loadSave();
 
 export function persist(){
-  try { 
-    const data = JSON.stringify(save);
-    const signed = data + '|' + hash(data + SECRET);
-    localStorage.setItem('kitty-save', signed); 
-  } catch (e) {}
+  try { localStorage.setItem('kitty-save', JSON.stringify(save)); } catch (e) {}
 }
 
 export function loadBest(){
