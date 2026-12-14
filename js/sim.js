@@ -29,6 +29,7 @@ export function newGame(){
     zone: 0, magnet: false, bouncy: false, fish: 0, kills: 0, lives: save.up.lives, banner: null, toast: null,
     wind: { t: 4, dir: 1, force: 0 }, drop: { t: 4, warn: 0, x: 0 },
     crateAt: 0, crateWindow: CRATE_FROM, gotCrates: 0,
+    combo: 0, comboTimer: 0, // NEW: Combo tracking
   };
   runtime.G = G;
   G.plats.push(makePlat(W / 2 - 60, 0, 120, 'grass'));
@@ -51,14 +52,18 @@ export function generate(){
 
     let type = 'grass';
     const r = Math.random();
-    if (h > 900 && r < (zone === 0 ? 0.07 : 0.1 + 0.28 * d)) {
+    
+    // NEW: Golden platform spawn chance
+    if (zone >= 1 && h > 2000 && Math.random() < 0.04) {
+      type = 'golden';
+    } else if (h > 900 && r < (zone === 0 ? 0.07 : 0.1 + 0.28 * d)) {
       type = 'mover';
     } else if (zone >= 2 && G.prevPathSolid && r > (zone === 2 ? 0.78 : 0.92 - 0.12 * d)) {
       type = 'cloud';
     }
 
-    const maxGap = (!G.prevPathSolid || type === 'cloud') ? 76 : (82 + 50 * d);
-    const minGap = (!G.prevPathSolid || type === 'cloud') ? 46 : (48 + 52 * d);
+    const maxGap = (!G.prevPathSolid || type === 'cloud' || type === 'golden') ? 76 : (82 + 50 * d);
+    const minGap = (!G.prevPathSolid || type === 'cloud' || type === 'golden') ? 46 : (48 + 52 * d);
     const gap = rand(minGap, Math.max(minGap + 4, maxGap));
     const y = G.pathY - gap;
 
@@ -105,7 +110,7 @@ export function generate(){
       G.lastRock = h;
     }
 
-    G.prevPathSolid = type !== 'cloud';
+    G.prevPathSolid = type !== 'cloud' && type !== 'golden';
     G.pathY = y;
     G.pathX = x + w / 2;
   }
@@ -253,7 +258,7 @@ function rescue(){
   G.lives--;
   Object.assign(p, { y: G.camY + runtime.H * .7, vx: 0, vy: -760, hit: false, spin: 0, inv: 2.8, postFlightBounce: false });
   fly(1.8);
-  p.postFlightBounce = false; // Prevent the rescue fly from granting a plank bounce
+  p.postFlightBounce = false; 
   G.foes = G.foes.filter(f => f.y < G.camY - 100);
   G.toast = { str: 'Nine Lives! Back you go', t: 2.2 };
   sfx.power(); sfx.meow();
@@ -263,6 +268,12 @@ export function update(dt){
   if (runtime.mode !== 'play') return;
   const G = runtime.G, p = G.p, H = runtime.H, input = runtime.input;
   G.time += dt;
+
+  // NEW: Combo timer logic
+  if (G.comboTimer > 0) {
+    G.comboTimer -= dt;
+    if (G.comboTimer <= 0) G.combo = 0;
+  }
 
   const w = G.wind;
   w.t -= dt;
@@ -303,7 +314,6 @@ export function update(dt){
   } else p.vy = Math.min(p.vy + GRAV * dt, MAXFALL);
   p.y += p.vy * dt;
 
-  // FIXED: Clamp the wind force so it doesn't push the player faster than MAXVX
   const windPush = p.hit ? 0 : w.force;
   const totalVx = clamp(p.vx + windPush, -MAXVX, MAXVX); 
   p.x = wrap(p.x + totalVx * dt);
@@ -364,6 +374,12 @@ export function update(dt){
         if (land.type === 'cloud') {
           land.dead = true; progress('cloud'); sfx.puff();
           burst(land.x + land.w / 2, land.y + 5, '#ffffff', 14, 130);
+        } else if (land.type === 'golden') {
+          land.dead = true;
+          earn(3);
+          burst(land.x + land.w / 2, land.y, '#ffd35c', 20, 260);
+          floatText(land.x + land.w / 2, land.y - 30, '+3 fish');
+          sfx.star();
         }
       }
     }
@@ -386,7 +402,15 @@ export function update(dt){
     if (Math.abs(wrapDx(p.x, it.x)) < 28 && Math.abs(p.y - 18 - it.y) < 34) {
       it.got = true;
       if (it.type === 'star') {
-        earn(1); G.bonus += 25; floatText(it.x, it.y, '+1 fish'); burst(it.x, it.y, '#ffd35c', 9); sfx.star();
+        // NEW: Combo multiplier logic
+        G.combo = Math.min(G.combo + 1, 5);
+        G.comboTimer = 2.5;
+        const gain = G.combo;
+        earn(gain); 
+        G.bonus += 25 * gain; 
+        floatText(it.x, it.y, `+${gain} fish${G.combo > 1 ? ' ×'+G.combo : ''}`); 
+        burst(it.x, it.y, G.combo >= 4 ? '#ffd35c' : '#ffd35c', 9); 
+        sfx.star();
       }
       if (it.type === 'crate') {
         save.crates++; persist(); G.gotCrates++;
@@ -396,6 +420,7 @@ export function update(dt){
       if (it.type === 'glow') { G.bonus += 15; floatText(it.x, it.y, '+15'); burst(it.x, it.y, '#e8ff8a', 10); progress('firefly'); sfx.star(); }
       if (it.type === 'seed') { fly(2.4 + .5 * save.up.wings); progress('power'); sfx.power(); }
       if (it.type === 'bubble') { p.shield = bubbleHits(); progress('power'); sfx.power(); }
+      if (it.type === 'feather') { /* Placeholder for future addition */ }
     }
   }
 
@@ -438,7 +463,6 @@ export function update(dt){
 
   if (!p.hit) G.height = Math.max(G.height, -p.y);
   
-  // FIXED: Only update mission progress if the score changed by at least 10 points
   const newScore = Math.floor(G.height / 10) + G.bonus;
   if (newScore !== G.score) {
     const diff = newScore - G.score;
