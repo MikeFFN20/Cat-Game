@@ -18,6 +18,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #fire{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:68px;height:68px;border-radius:50%;
   border:3px solid var(--paper);background:rgba(255,79,154,.9);color:var(--paper);font:700 15px var(--display);touch-action:none}
 .panel{position:absolute;inset:0;display:flex;overflow-y:auto;touch-action:pan-y;padding:14px;background:rgba(90,31,76,.35)}
+/* Pause gets a soft blur so the action behind it reads as "frozen". */
+#paused{background:rgba(90,31,76,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .card{margin:auto;background:var(--paper);color:var(--ink);border-radius:22px;padding:20px 20px 18px;width:100%;max-width:320px;text-align:center;
   box-shadow:0 8px 0 rgba(90,31,76,.35)}
 h1{margin:0;font-size:42px;line-height:1;color:var(--hot);letter-spacing:.5px}
@@ -29,6 +31,7 @@ p{margin:10px 0;font-size:15px;line-height:1.45;font-weight:500}
 .go:active{transform:translateY(4px);box-shadow:0 1px 0 #d94a86}
 .alt{display:block;margin:14px auto 0;border:2px solid var(--hot);border-radius:999px;background:transparent;color:var(--ink);
   font:700 16px var(--display);padding:9px 22px;cursor:pointer}
+.alt:active{transform:scale(.96)}
 .note{color:#b0145f;font-weight:700}
 .wallet{display:inline-block;margin:10px 0 0;padding:4px 14px;border-radius:999px;background:var(--sun);font-weight:700;font-size:15px}
 .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -41,6 +44,7 @@ p{margin:10px 0;font-size:15px;line-height:1.45;font-weight:500}
 .buy{border:0;border-radius:999px;background:var(--go);color:var(--ink);font:700 14px var(--display);padding:7px 10px;min-width:74px;cursor:pointer}
 .tabs{display:flex;gap:6px;justify-content:center;margin-top:10px}
 .tabs button{border:2px solid var(--hot);border-radius:999px;background:transparent;color:var(--ink);font:700 14px var(--display);padding:5px 12px;cursor:pointer}
+.tabs button:active{transform:scale(.96)}
 .tabs button[aria-pressed="true"]{background:var(--hot);color:var(--paper)}
 .pips{letter-spacing:2px;color:var(--hot);font-size:11px}
 .list canvas{width:56px;height:56px;flex:none}
@@ -51,8 +55,22 @@ p{margin:10px 0;font-size:15px;line-height:1.45;font-weight:500}
 .list.grid .buy{min-width:0;width:100%;font-size:12px;padding:6px 2px}
 .list.grid li.locked canvas{filter:brightness(0) opacity(.28)}
 .list.grid li.on{box-shadow:inset 0 0 0 3px var(--hot)}
+/* Purchase pop — the just-upgraded row flashes green then settles. */
+@keyframes row-pop {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.06); background: #d4f5c0; }
+  100% { transform: scale(1); }
+}
+.list li.pop { animation: row-pop .45s ease-out; }
 .reel{position:relative;height:276px;margin:12px 0;overflow:hidden;border:4px solid var(--hot);border-radius:16px;background:#fff}
 .reel::after{content:"";position:absolute;left:0;right:0;top:92px;height:92px;border-top:3px solid var(--sun);border-bottom:3px solid var(--sun);background:rgba(255,211,92,.18);pointer-events:none}
+/* Reveal flash when a cat is won. */
+@keyframes reel-reveal {
+  0%   { box-shadow: 0 0 0 0 var(--sun); }
+  40%  { box-shadow: 0 0 0 10px var(--sun), 0 0 30px var(--sun); }
+  100% { box-shadow: 0 0 0 0 var(--sun); }
+}
+.reel.reveal { animation: reel-reveal .6s ease-out; }
 .strip{will-change:transform}
 .slot{height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:28px;line-height:1.1}
 .slot small{font-size:12px}
@@ -63,6 +81,25 @@ p{margin:10px 0;font-size:15px;line-height:1.45;font-weight:500}
 #crate.unicorn-win .card{animation:unicorn-win 1.6s linear infinite}
 @keyframes unicorn-win{0%,100%{box-shadow:0 0 32px 10px #ff8fd0}25%{box-shadow:0 0 32px 10px #ffd35c}50%{box-shadow:0 0 32px 10px #7fe0c0}75%{box-shadow:0 0 32px 10px #8fb8ff}}
 @media (prefers-reduced-motion:reduce){#crate.unicorn-win .card{animation:none;box-shadow:0 0 32px 10px #ff8fd0}}
+
+/* Tilt sensitivity slider on the menu (touch devices only). */
+.tilt-slider{margin:12px 0 4px;text-align:left;font-size:13px;font-weight:500;color:var(--ink)}
+.tilt-slider label{display:block;margin-bottom:4px}
+.tilt-slider input[type="range"]{width:100%;accent-color:var(--hot)}
+.tilt-slider #tiltSensVal{font-weight:700;color:var(--hot)}
+
+/* New-best shimmer on the game-over line. */
+.shimmer{
+  background:linear-gradient(90deg,var(--hot),var(--sun),var(--hot),var(--sun),var(--hot));
+  background-size:200% 100%;
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  color:transparent;
+  animation:shimmer 2s linear infinite;
+  font-weight:700;
+}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 
 button:disabled{opacity:.55}
 @media (max-height:700px){ h1{font-size:34px} p{font-size:13px;margin:7px 0;line-height:1.35} .card{padding:14px 16px} .go{font-size:19px;padding:9px 30px} .alt{margin-top:10px;padding:7px 18px} }
