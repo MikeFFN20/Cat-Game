@@ -1,0 +1,181 @@
+/*
+ * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
+ * Non-runtime documentation comment; does not affect execution.
+ */
+import { W, STEP, clamp } from './config.js';
+import { runtime } from './state.js';
+import { initAudio, muted, setMuted } from './audio.js';
+import { tilt, withTilt } from './tilt.js';
+import { newGame, update, setGameOverHandler } from './sim.js';
+import { cv, render } from './render.js';
+import {
+  $, touchDevice, keys, pointers, releaseAll,
+  refreshMoney, refreshCrates, renderShop, setShopTab, openShop, closeShop,
+  openCrates, closeCrates, spin, wear, getWon, clearWon,
+  setMode, startGame, endGame, togglePause, goHome
+} from './ui.js';
+
+const stage = document.getElementById('stage');
+setGameOverHandler(endGame);
+
+/* ---------- input ---------- */
+const KEYMAP = { ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right', Space:'fire', ArrowUp:'fire', KeyW:'fire' };
+function syncInput(){
+  const active = new Set([...[...keys].map(k => KEYMAP[k]), ...pointers.values()]);
+  if (active.has('fire') && !runtime.input.fire && runtime.G) runtime.G.queued = true;
+  runtime.input.left = active.has('left');
+  runtime.input.right = active.has('right');
+  runtime.input.fire = active.has('fire');
+}
+
+addEventListener('keydown', e => {
+  if (runtime.mode === 'shop') { if (e.code === 'Escape' && !e.repeat) closeShop(); return; }
+  if (runtime.mode === 'crate') { if (e.code === 'Escape' && !e.repeat) closeCrates(); return; }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) togglePause(); return; }
+  if (runtime.mode === 'menu' || runtime.mode === 'over') {
+    if (e.target.tagName === 'BUTTON') return;
+    if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+      e.preventDefault();
+      if (runtime.mode === 'menu' || performance.now() > runtime.G.overDelay) startGame();
+    }
+    return;
+  }
+  if (KEYMAP[e.code]) {
+    e.preventDefault();
+    if (runtime.mode === 'play') { keys.add(e.code); syncInput(); }
+  }
+});
+
+addEventListener('keyup', e => { if (keys.delete(e.code)) syncInput(); });
+
+function pointerDir(e){
+  const r = cv.getBoundingClientRect();
+  return e.clientX < r.left + r.width / 2 ? 'left' : 'right';
+}
+
+cv.addEventListener('pointerdown', e => {
+  if (runtime.mode !== 'play') return;
+  e.preventDefault();
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  pointers.set(e.pointerId, tilt.on && e.pointerType === 'touch' ? 'fire' : pointerDir(e));
+  syncInput();
+});
+
+cv.addEventListener('pointermove', e => {
+  if (pointers.has(e.pointerId) && pointers.get(e.pointerId) !== 'fire') {
+    pointers.set(e.pointerId, pointerDir(e));
+    syncInput();
+  }
+});
+
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  cv.addEventListener(type, e => { if (pointers.delete(e.pointerId)) syncInput(); });
+}
+
+const fireBtn = $('fire');
+fireBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  try { fireBtn.setPointerCapture(e.pointerId); } catch (err) {}
+  pointers.set(e.pointerId, 'fire');
+  syncInput();
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  fireBtn.addEventListener(type, e => { if (pointers.delete(e.pointerId)) syncInput(); });
+}
+
+stage.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('blur', () => { if (runtime.mode === 'play') togglePause(); else releaseAll(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && runtime.mode === 'play') togglePause(); });
+
+/* ---------- button bindings ---------- */
+$('start').onclick = startGame;
+if (touchDevice) {
+  document.querySelectorAll('.phone').forEach(el => el.hidden = false);
+  document.querySelectorAll('.desk').forEach(el => el.hidden = true);
+}
+
+const tiltButtons = ['startTilt', 'startTouch', 'swap', 'resume'].map($);
+$('startTilt').onclick = () => withTilt($('tiltNote'), tiltButtons, ok => { if (ok) startGame(); });
+$('startTouch').onclick = () => { tilt.on = false; $('tiltNote').hidden = true; startGame(); };
+$('swap').onclick = e => {
+  e.currentTarget.blur();
+  if (tilt.on) { tilt.on = false; setMode('paused'); }
+  else withTilt($('pauseNote'), tiltButtons, () => setMode('paused'));
+};
+$('invert').onclick = e => {
+  e.currentTarget.blur();
+  tilt.invert = !tilt.invert; tilt.value = -tilt.value;
+  try { localStorage.setItem('kitty-invert', tilt.invert ? '1' : '0'); } catch (err) {}
+  $('pauseNote').textContent = 'Tilt direction flipped.'; $('pauseNote').hidden = false;
+};
+
+$('again').onclick = startGame;
+$('home').onclick = goHome;
+$('back').onclick = closeShop;
+$('crateButton').onclick = e => { e.currentTarget.blur(); openCrates(); };
+$('spin').onclick = spin;
+$('crateBack').onclick = closeCrates;
+$('wear').onclick = () => {
+  const id = getWon();
+  if (id) { wear(id); clearWon(); $('wear').hidden = true; }
+};
+$('quit').onclick = () => { if (runtime.mode === 'paused') endGame(); };
+document.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { b.blur(); openShop(b.dataset.shop); });
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+  setShopTab(b.dataset.tab);
+  renderShop();
+});
+
+refreshMoney();
+refreshCrates();
+
+$('resume').onclick = togglePause;
+$('pause').onclick = e => { e.currentTarget.blur(); togglePause(); };
+$('mute').onclick = e => {
+  setMuted(!muted); initAudio();
+  e.currentTarget.textContent = muted ? '✕' : '♪';
+  e.currentTarget.blur();
+};
+
+/* ---------- sizing and loop ---------- */
+function resize(){
+  const cs = getComputedStyle(document.documentElement);
+  const vw = innerWidth;
+  const vh = innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (vw <= 0 || vh <= 0) return;
+  runtime.H = clamp(W * vh / vw, 640, 860);
+  const scale = Math.min(vw / W, vh / runtime.H);
+  stage.style.width = Math.floor(W * scale) + 'px';
+  stage.style.height = Math.floor(runtime.H * scale) + 'px';
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * scale * dpr);
+  cv.height = Math.round(runtime.H * scale * dpr);
+  if (runtime.G) {
+    if (runtime.mode === 'menu') runtime.G.camY = -runtime.H * 0.78;
+    else runtime.G.camY = Math.min(runtime.G.camY, runtime.G.p.y - runtime.H * 0.25);
+  }
+}
+
+function checkRotate(){
+  const sideways = touchDevice && innerWidth > innerHeight && innerHeight < 520;
+  $('rotate').hidden = !sideways;
+  if (sideways && runtime.mode === 'play') togglePause();
+}
+
+addEventListener('resize', () => { resize(); checkRotate(); });
+resize();
+newGame();
+setMode('menu');
+checkRotate();
+
+let last = performance.now(), acc = 0;
+function frame(now){
+  const dt = clamp((now - last) / 1000, 0, .1);
+  acc += dt;
+  last = now;
+  while (acc >= STEP) { update(STEP); acc -= STEP; }
+  if (runtime.mode === 'menu') runtime.G.time += dt;
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

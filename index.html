@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kitty Skyward">
+<meta name="theme-color" content="#4a1740">
+<title>Kitty Skyward</title>
+<meta name="description" content="An endless vertical jumping game in the style of Doodle Jump. Steer a bouncy kitty face up pink cushions, using yarn springs and butterfly wings and bopping or yarn-shooting grumpy cucumbers.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="game" aria-label="Kitty Skyward game area"></canvas>
+  <div class="tools">
+    <button id="mute" aria-label="Sound on or off">♪</button>
+    <button id="pause" aria-label="Pause">II</button>
+  </div>
+  <button id="fire" hidden>Yarn</button>
+
+  <div class="panel" id="menu">
+    <div class="card">
+      <h1>Kitty Skyward</h1>
+      <p>Kitty never stops bouncing. You steer.</p>
+      <p class="desk"><b>Move:</b> ← → or A D, or hold the left or right side of the screen.<br>
+         <b>Toss yarn:</b> Space, ↑, or the Yarn button.<br>
+         <b>Pause:</b> P or Esc.</p>
+      <p class="phone" hidden><b>Tilt</b> your phone to steer, and <b>tap</b> to toss yarn. Hold it upright and lock screen rotation.</p>
+      <p>Bop or yarn the grumpy cucumbers. Climb through five zones, and spend your golden fish on upgrades.</p>
+      <p class="note" id="tiltNote" role="status" hidden></p>
+      <button class="go phone" id="startTilt" hidden>Play with tilt</button>
+      <button class="go desk" id="start">Play</button>
+      <button class="alt phone" id="startTouch" hidden>Play with touch</button>
+      <div class="row"><button class="alt" id="crateButton">Crates</button><button class="alt" data-shop="skins">Cats</button></div>
+      <div class="row"><button class="alt" data-shop="up">Shop</button><button class="alt" data-shop="missions">Missions</button></div>
+      <div class="wallet" data-wallet></div>
+    </div>
+  </div>
+  <div class="panel" id="paused" hidden>
+    <div class="card"><h2>Paused</h2><p>Take a breather.</p><button class="go" id="resume">Resume</button>
+      <button class="alt phone" id="swap" hidden></button>
+      <button class="alt" id="invert" hidden>Flip tilt direction</button>
+      <ul class="list" data-missions></ul>
+      <button class="alt" id="quit">End run and keep fish</button>
+      <p class="note" id="pauseNote" role="status" hidden></p></div>
+  </div>
+  <div class="panel" id="shop" hidden>
+    <div class="card">
+      <h2 id="shopTitle">Kitty Shop</h2>
+      <div class="wallet" data-wallet></div>
+      <div class="tabs"><button data-tab="up">Upgrades</button><button data-tab="skins">Cats</button><button data-tab="missions">Missions</button></div>
+      <ul class="list" id="shopList"></ul>
+      <button class="go" id="back">Back</button>
+    </div>
+  </div>
+  <div class="panel" id="crate" hidden>
+    <div class="card">
+      <h2>Crates</h2>
+      <p id="crateInfo" role="status"></p>
+      <div class="reel" aria-hidden="true"><div class="strip" id="strip"></div></div>
+      <button class="go" id="spin">Open crate</button>
+      <button class="alt" id="wear" hidden>Wear it</button>
+      <button class="alt" id="crateBack">Back</button>
+    </div>
+  </div>
+  <div class="panel" id="rotate" hidden>
+    <div class="card"><h2>Turn me upright</h2><p>Kitty Skyward plays in portrait. Lock your screen rotation so tilting doesn't flip it.</p></div>
+  </div>
+  <div class="panel" id="over" hidden>
+    <div class="card">
+      <h2 id="overTitle">You fell</h2>
+      <div class="big" id="finalScore">0</div>
+      <p id="bestLine"></p>
+      <p id="runLine"></p>
+      <ul class="list" data-missions></ul>
+      <button class="go" id="again">Play again</button>
+      <div class="row"><button class="alt" data-shop="up">Shop</button><button class="alt" id="home">Menu</button></div>
+      <div class="wallet" data-wallet></div>
+    </div>
+  </div>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
