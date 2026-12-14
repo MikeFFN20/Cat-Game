@@ -1,14 +1,12 @@
-/*
- * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
- * Non-runtime documentation comment; does not affect execution.
- */
 import { save } from './state.js';
 
 let audio = null;
 export let muted = false;
+try { muted = localStorage.getItem('kitty-muted') === '1'; } catch (e) {}
 
 export function setMuted(v){
   muted = v;
+  try { localStorage.setItem('kitty-muted', v ? '1' : '0'); } catch (e) {}
 }
 
 export function initAudio(){
