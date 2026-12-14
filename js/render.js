@@ -1,5 +1,5 @@
-import { W, MAXVX, rand, clamp, wrap, skinById } from './config.js';
-import { save, runtime } from './state.js';
+import { W, MAXVX, rand, clamp, wrap, wrapDx, skinById } from './config.js';
+import { save, runtime, activeMap } from './state.js';
 import { tilt } from './tilt.js';
 
 export const cv = document.getElementById('game');
@@ -14,8 +14,8 @@ const SKIES = [
   [18000, [14,6,36],      [52,22,82]],
 ];
 
-/* Per-cat colors are defined in config.js */
-const getTheme = () => skinById(save.skin).theme;
+/* A map's theme wins; the classic map falls back to the cat's own (both in config.js). */
+const getTheme = (map = activeMap()) => map.theme || skinById(save.skin).theme;
 
 function tintRgb(rgb, delta){
   return rgb.map((v, i) => clamp(Math.round(v + delta[i]), 0, 255));
@@ -24,15 +24,15 @@ function tintRgb(rgb, delta){
 let cachedGrad = null, cachedTheme = null, cachedAlt = -1;
 function getSkyGradient(h, H){
   const altRounded = Math.round(h / 50) * 50;
-  const skin = save.skin;
-  if (cachedGrad && cachedAlt === altRounded && cachedTheme === skin && cachedGrad.height === H) {
+  const theme = getTheme();
+  if (cachedGrad && cachedAlt === altRounded && cachedTheme === theme && cachedGrad.height === H) {
     return cachedGrad.grad;
   }
 
   let i = 0;
   while (i < SKIES.length - 2 && h > SKIES[i + 1][0]) i++;
   const a = SKIES[i], b = SKIES[i + 1], k = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
-  const delta = getTheme().tint;
+  const delta = theme.tint;
   const mix = n => {
     const base = a[n].map((v, j) => v + (b[n][j] - v) * k);
     return `rgb(${tintRgb(base, delta).join(',')})`;
@@ -43,7 +43,7 @@ function getSkyGradient(h, H){
 
   cachedGrad = { grad: g, height: H };
   cachedAlt = altRounded;
-  cachedTheme = skin;
+  cachedTheme = theme;
   return g;
 }
 
@@ -188,55 +188,61 @@ function paw(x, y, r, fill){
   for (const [dx, dy] of [[-1.1, -.55], [-.4, -1.15], [.4, -1.15], [1.1, -.55]]) circle(x + dx * r, y + dy * r + r * .5, r * .42, fill);
 }
 
-function drawPlat(q){
+function drawPlat(q, map){
   const G = runtime.G;
   const y = q.y - G.camY + q.dip, x = q.x, w = q.w;
   if (q.type === 'grass') {
-    rr(x, y + 2, w, 15, 7, '#b8336f'); rr(x, y, w, 11, 5, '#ff5fa2');
-    for (let i = 8; i < w - 4; i += 12) circle(x + i, y + 8, 4, '#ff5fa2');
-    rr(x + 4, y + 1.5, w - 8, 3, 1.5, '#ffc0da');
-    paw(x + w / 2, y + 9, 3, '#fff4f8');
+    const c = map.plat.grass;
+    rr(x, y + 2, w, 15, 7, c.base); rr(x, y, w, 11, 5, c.top);
+    for (let i = 8; i < w - 4; i += 12) circle(x + i, y + 8, 4, c.top);
+    rr(x + 4, y + 1.5, w - 8, 3, 1.5, c.trim);
+    paw(x + w / 2, y + 9, 3, c.paw);
   } else if (q.type === 'mover') {
+    const c = map.plat.mover;
     const d = q.vx < 0 ? -1 : 1, cx = x + w / 2;
     ctx.save(); ctx.translate(cx, y + 7); ctx.scale(d, 1);
-    ctx.fillStyle = '#6a3fc4'; ctx.beginPath(); ctx.moveTo(-w / 2 + 14, 0); ctx.lineTo(-w / 2 - 2, -9); ctx.lineTo(-w / 2 - 2, 10); ctx.fill();
-    rr(-w / 2 + 8, -7, w - 8, 15, 7.5, '#9a6cf0'); rr(-w / 2 + 14, -5, w - 24, 3, 1.5, '#d5c1ff');
-    circle(w / 2 - 10, -1, 3.5, '#fff'); circle(w / 2 - 9, -1, 1.8, '#2a1040');
+    ctx.fillStyle = c.base; ctx.beginPath(); ctx.moveTo(-w / 2 + 14, 0); ctx.lineTo(-w / 2 - 2, -9); ctx.lineTo(-w / 2 - 2, 10); ctx.fill();
+    rr(-w / 2 + 8, -7, w - 8, 15, 7.5, c.top); rr(-w / 2 + 14, -5, w - 24, 3, 1.5, c.trim);
+    circle(w / 2 - 10, -1, 3.5, c.eye); circle(w / 2 - 9, -1, 1.8, c.pupil);
     ctx.restore();
   } else if (q.type === 'plank') {
+    const c = map.plat.plank;
     // Wobble while waiting to break — the "anticipation" the player sees.
     const wobble = q.wobble > 0 ? Math.sin(q.wobble * 90) * 0.14 : 0;
     const parts = q.dead ? [[x - 4, -.25], [x + w / 2 + 4, .25]] : [[x, 0], [x + w / 2, 0]];
     for (const [px, a] of parts) {
       ctx.save(); ctx.translate(px + w / 4, y + 6); ctx.rotate(a + wobble);
-      rr(-w / 4, -6, w / 2, 13, 2, '#c99562'); rr(-w / 4, 3, w / 2, 4, 1, '#94663c');
+      rr(-w / 4, -6, w / 2, 13, 2, c.top); rr(-w / 4, 3, w / 2, 4, 1, c.base);
       ctx.restore();
     }
     if (!q.dead) {
-      rr(x + w / 2 - 7, y, 14, 9, 1, '#e8c69a');
-      ctx.strokeStyle = '#5c3a1e'; ctx.lineWidth = 2; ctx.beginPath();
+      rr(x + w / 2 - 7, y, 14, 9, 1, c.trim);
+      ctx.strokeStyle = c.crack; ctx.lineWidth = 2; ctx.beginPath();
       ctx.moveTo(x + w / 2 - 3, y); ctx.lineTo(x + w / 2 + 3, y + 5); ctx.lineTo(x + w / 2 - 2, y + 13);
       ctx.stroke();
     }
   } else if (q.type === 'golden') {
-    rr(x, y + 2, w, 15, 7, '#b8860b');
-    rr(x, y, w, 11, 5, '#ffd700');
-    rr(x + 4, y + 1.5, w - 8, 3, 1.5, '#fff8dc');
+    const c = map.plat.golden;
+    rr(x, y + 2, w, 15, 7, c.base);
+    rr(x, y, w, 11, 5, c.top);
+    rr(x + 4, y + 1.5, w - 8, 3, 1.5, c.trim);
     for (let i = 8; i < w - 4; i += 12) {
-      circle(x + i, y + 8, 4, '#ffd700');
-      sparkle(x + i, y + 8, 6, '#ffffff');
+      circle(x + i, y + 8, 4, c.top);
+      sparkle(x + i, y + 8, 6, c.glint);
     }
-    paw(x + w / 2, y + 9, 3, '#fff8dc');
+    paw(x + w / 2, y + 9, 3, c.paw);
   } else if (!q.dead) {
-    rr(x - 2, y - 2, w + 4, 18, 9, '#d4588f'); rr(x, y, w, 14, 7, '#fff');
-    for (let i = 14; i < w - 8; i += 16) circle(x + i, y + 7, 2.5, '#ffb3d1');
+    const c = map.plat.cloud;
+    rr(x - 2, y - 2, w + 4, 18, 9, c.base); rr(x, y, w, 14, 7, c.top);
+    for (let i = 14; i < w - 8; i += 16) circle(x + i, y + 7, 2.5, c.trim);
   }
   if (q.spring) {
+    const c = map.plat.spring;
     const ext = q.sprung > 0 ? 22 : 9, cx = x + w / 2;
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx - 6, y);
+    ctx.strokeStyle = c.trim; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx - 6, y);
     for (let i = 1; i <= 4; i++) ctx.lineTo(cx + (i % 2 ? 6 : -6), y - ext * i / 4);
     ctx.stroke();
-    drawYarn(cx, y - ext - 7, 9, '#8f4be0', '#dcc2ff');
+    drawYarn(cx, y - ext - 7, 9, c.base, c.top);
   }
 }
 
@@ -306,33 +312,35 @@ function drawBubble(x, y, r){
   circle(x - r * .38, y - r * .42, r * .16, '#fff');
 }
 
-function drawRock(f){
+function drawRock(f, c){
   ctx.rotate(f.t * .9);
-  ctx.fillStyle = '#9a86b0'; ctx.strokeStyle = '#3d2a55'; ctx.lineWidth = 3; ctx.beginPath();
+  ctx.fillStyle = c.body; ctx.strokeStyle = c.dark; ctx.lineWidth = 3; ctx.beginPath();
   [23, 19, 24, 17, 22, 25, 18, 21].forEach((r, i) => ctx[i ? 'lineTo' : 'moveTo'](Math.cos(i * .785) * r, Math.sin(i * .785) * r));
   ctx.closePath(); ctx.fill(); ctx.stroke();
-  circle(-7, -5, 5, '#77618f'); circle(8, 7, 3.5, '#77618f'); circle(9, -9, 2.5, '#77618f');
+  circle(-7, -5, 5, c.accent); circle(8, 7, 3.5, c.accent); circle(9, -9, 2.5, c.accent);
 }
 
-function drawFoe(f){
+function drawFoe(f, map){
   const x = f.x, y = f.y - runtime.G.camY;
   for (const ox of [-W, 0, W]) {
     if (x + ox < -30 || x + ox > W + 30) continue;
     ctx.save(); ctx.translate(x + ox, y); if (f.dead) ctx.scale(1, -1);
-    if (f.type === 'rock') { drawRock(f); ctx.restore(); continue; }
+    if (f.type === 'rock') { drawRock(f, map.foe.rock); ctx.restore(); continue; }
+    const c = f.type === 'drop' ? map.foe.drop : map.foe.cuke;
     ctx.rotate(f.type === 'drop' ? Math.PI / 2 * (f.dead ? 1 : 0) + Math.sin(f.t * 14) * .12 : Math.sin(f.t * 3) * .16);
-    rr(-27, -17, 54, 34, 17, '#1f5c2c'); rr(-24, -14, 48, 28, 14, '#4fae45');
-    rr(-16, -11, 30, 4, 2, '#a6e07c');
-    for (const [dx, dy] of [[-17, 6], [-8, 10], [15, 7], [19, -4], [-20, -3]]) circle(dx, dy, 1.6, '#1f5c2c');
-    circle(-7, -1, 5, '#fff'); circle(7, -1, 5, '#fff'); circle(-6, 0, 2.4, '#14240f'); circle(6, 0, 2.4, '#14240f');
-    ctx.strokeStyle = '#14240f'; ctx.lineWidth = 2.5; ctx.beginPath();
+    rr(-27, -17, 54, 34, 17, c.dark); rr(-24, -14, 48, 28, 14, c.body);
+    rr(-16, -11, 30, 4, 2, c.accent);
+    for (const [dx, dy] of [[-17, 6], [-8, 10], [15, 7], [19, -4], [-20, -3]]) circle(dx, dy, 1.6, c.dark);
+    circle(-7, -1, 5, c.eye); circle(7, -1, 5, c.eye); circle(-6, 0, 2.4, c.pupil); circle(6, 0, 2.4, c.pupil);
+    ctx.strokeStyle = c.pupil; ctx.lineWidth = 2.5; ctx.beginPath();
     ctx.moveTo(-13, -9); ctx.lineTo(-3, -5); ctx.moveTo(13, -9); ctx.lineTo(3, -5); ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 11, 4, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
     if (f.type === 'ufo') {
-      ctx.fillStyle = '#c9d6ff'; ctx.strokeStyle = '#3d2a6b'; ctx.lineWidth = 2;
+      const u = map.foe.ufo;
+      ctx.fillStyle = u.body; ctx.strokeStyle = u.dark; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(0, 16, 36, 10, 0, 0, 7); ctx.fill(); ctx.stroke();
-      for (let i = -2; i <= 2; i++) circle(i * 13, 17, 2.6, (Math.floor(f.t * 6) + i) % 2 ? '#ffd35c' : '#ff4f9a');
-      if (f.hp > 1) { ctx.strokeStyle = 'rgba(190,240,255,.8)'; ctx.beginPath(); ctx.arc(0, 2, 34, Math.PI, Math.PI * 2); ctx.stroke(); }
+      for (let i = -2; i <= 2; i++) circle(i * 13, 17, 2.6, (Math.floor(f.t * 6) + i) % 2 ? u.eye : u.accent);
+      if (f.hp > 1) { ctx.strokeStyle = u.shield; ctx.beginPath(); ctx.arc(0, 2, 34, Math.PI, Math.PI * 2); ctx.stroke(); }
     }
     ctx.restore();
   }
@@ -525,6 +533,31 @@ export function preview(id){
   return c;
 }
 
+/* A little postcard of a map: its sky, hills, one platform and one foe. */
+export function previewMap(map){
+  const G = runtime.G;
+  const c = document.createElement('canvas');
+  c.width = c.height = 192;
+  const main = ctx, camY = G.camY;
+  ctx = c.getContext('2d');
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  G.camY = 0;
+
+  const theme = getTheme(map);
+  const g = ctx.createLinearGradient(0, 0, 0, 96);
+  g.addColorStop(0, `rgb(${tintRgb(SKIES[0][1], theme.tint).join(',')})`);
+  g.addColorStop(1, `rgb(${tintRgb(SKIES[0][2], theme.tint).join(',')})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 96, 96);
+  hills(58, 9, theme.hills[0], .07, 1);
+  hills(72, 7, theme.hills[1], .09, 4);
+  hills(86, 5, theme.hills[2], .11, 2);
+  drawFoe({ type: 'cuke', x: 58, y: 34, t: 0, hp: 1, dead: false }, map);
+  drawPlat({ type: 'grass', x: 10, y: 70, w: 76, dip: 0, spring: false }, map);
+
+  ctx = main; G.camY = camY;
+  return c;
+}
+
 function outlined(str, x, y, size, align = 'left'){
   ctx.font = `700 ${size}px Fredoka, "Trebuchet MS", sans-serif`;
   ctx.textAlign = align; ctx.lineJoin = 'round';
@@ -669,13 +702,14 @@ function drawHud(){
 
 export function render(){
   const G = runtime.G, H = runtime.H;
+  const map = activeMap();
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   drawBackground();
   ctx.save();
   if (G.shake > 0 && !reducedMotion.matches) ctx.translate(rand(-6, 6) * G.shake * 3, rand(-6, 6) * G.shake * 3);
-  for (const q of G.plats) drawPlat(q);
+  for (const q of G.plats) drawPlat(q, map);
   for (const it of G.items) drawItem(it);
-  for (const f of G.foes) drawFoe(f);
+  for (const f of G.foes) drawFoe(f, map);
   const [yarnBase, yarnThread] = skinById(save.skin).yarn;
   for (const s of G.shots) drawYarn(s.x, s.y - G.camY, s.r, yarnBase, yarnThread);
   const p = G.p, py = p.y - G.camY;
@@ -746,5 +780,5 @@ export function render(){
     ctx.fillRect(0, 0, W, H);
   }
 
-  if (runtime.mode !== 'menu' && runtime.mode !== 'shop' && runtime.mode !== 'crate') drawHud();
+  if (!['menu', 'shop', 'cosmetics', 'crate'].includes(runtime.mode)) drawHud();
 }
