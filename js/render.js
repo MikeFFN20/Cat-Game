@@ -23,7 +23,7 @@ function tintRgb(rgb, delta){
 
 let cachedGrad = null, cachedTheme = null, cachedAlt = -1;
 function getSkyGradient(h, H){
-  const altRounded = Math.round(h / 50) * 50; 
+  const altRounded = Math.round(h / 50) * 50;
   const skin = save.skin;
   if (cachedGrad && cachedAlt === altRounded && cachedTheme === skin && cachedGrad.height === H) {
     return cachedGrad.grad;
@@ -37,10 +37,10 @@ function getSkyGradient(h, H){
     const base = a[n].map((v, j) => v + (b[n][j] - v) * k);
     return `rgb(${tintRgb(base, delta).join(',')})`;
   };
-  
+
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, mix(1)); g.addColorStop(1, mix(2));
-  
+
   cachedGrad = { grad: g, height: H };
   cachedAlt = altRounded;
   cachedTheme = skin;
@@ -103,8 +103,8 @@ function fireflies(alt){
 function drawBackground(){
   const G = runtime.G, H = runtime.H;
   const alt = Math.max(0, -(G.camY + H * 0.78));
-  
-  ctx.fillStyle = getSkyGradient(alt, H); 
+
+  ctx.fillStyle = getSkyGradient(alt, H);
   ctx.fillRect(0, 0, W, H);
 
   const night = clamp((alt - 8500) / 3500, 0, 1);
@@ -204,9 +204,11 @@ function drawPlat(q){
     circle(w / 2 - 10, -1, 3.5, '#fff'); circle(w / 2 - 9, -1, 1.8, '#2a1040');
     ctx.restore();
   } else if (q.type === 'plank') {
+    // Wobble while waiting to break — the "anticipation" the player sees.
+    const wobble = q.wobble > 0 ? Math.sin(q.wobble * 90) * 0.14 : 0;
     const parts = q.dead ? [[x - 4, -.25], [x + w / 2 + 4, .25]] : [[x, 0], [x + w / 2, 0]];
     for (const [px, a] of parts) {
-      ctx.save(); ctx.translate(px + w / 4, y + 6); ctx.rotate(a);
+      ctx.save(); ctx.translate(px + w / 4, y + 6); ctx.rotate(a + wobble);
       rr(-w / 4, -6, w / 2, 13, 2, '#c99562'); rr(-w / 4, 3, w / 2, 4, 1, '#94663c');
       ctx.restore();
     }
@@ -217,8 +219,7 @@ function drawPlat(q){
       ctx.stroke();
     }
   } else if (q.type === 'golden') {
-    // NEW: Golden platform visual
-    rr(x, y + 2, w, 15, 7, '#b8860b'); 
+    rr(x, y + 2, w, 15, 7, '#b8860b');
     rr(x, y, w, 11, 5, '#ffd700');
     rr(x + 4, y + 1.5, w - 8, 3, 1.5, '#fff8dc');
     for (let i = 8; i < w - 4; i += 12) {
@@ -410,12 +411,32 @@ function drawOutfit(skin){
   }
 }
 
+/* Look at the nearest fish or foe — cheap, makes the cat feel alive. */
+function eyeTarget(G, p){
+  if (p.x == null || p.y == null) return { lx: 0, ly: 0 };
+  let bx = 0, by = 0, best = 200;
+  for (const it of G.items) {
+    if (it.got) continue;
+    const dx = wrapDx(it.x, p.x), dy = it.y - p.y;
+    const d = Math.hypot(dx, dy);
+    if (d < best) { best = d; bx = dx; by = dy; }
+  }
+  for (const f of G.foes) {
+    if (f.dead) continue;
+    const dx = wrapDx(f.x, p.x), dy = f.y - p.y;
+    const d = Math.hypot(dx, dy);
+    if (d < best) { best = d; bx = dx; by = dy; }
+  }
+  return { lx: clamp(bx / 20, -2, 2), ly: clamp(by / 20, -2, 2) };
+}
+
 export function drawPip(x, y){
   const G = runtime.G, p = G.p;
   const stretch = clamp(Math.abs(p.vy) / 4200, 0, .16);
   const sx = clamp(1 + p.squash - stretch * .6, .7, 1.4), sy = clamp(1 - p.squash + stretch, .65, 1.35);
   const skin = skinById(p.skin || save.skin);
   const { line, fur, patch: ginger, eye } = skin;
+  const { lx, ly } = eyeTarget(G, p);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(p.hit ? p.spin : p.vx / MAXVX * .14);
@@ -430,7 +451,9 @@ export function drawPip(x, y){
     ctx.beginPath(); ctx.ellipse(k * 27, -26 + Math.sin(G.time * 30) * 2, 13, 9, k * -.5, 0, 7); ctx.fill(); ctx.stroke();
   }
 
-  const side = -p.face, wag = Math.sin(G.time * 7) * 4;
+  // Tail wag speed scales with horizontal speed — alive when moving, lazy when idle.
+  const wagSpeed = 5 + Math.abs(p.vx) / 60;
+  const side = -p.face, wag = Math.sin(G.time * wagSpeed) * 4;
   ctx.lineCap = 'round';
   for (const [c, lw] of [[line, 10], [skin.tail || ginger, 6]]) {
     ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(side * 12, -8);
@@ -454,15 +477,16 @@ export function drawPip(x, y){
     ctx.fillStyle = fur; ctx.beginPath(); ctx.moveTo(-8, -20); ctx.lineTo(0, -38); ctx.lineTo(8, -20); ctx.fill();
   }
 
-  const look = p.face * 2.5, ly = clamp(p.vy / 400, -1.5, 1.5);
+  // Eyes track the nearest fish/foe, plus a little forward bias in the facing direction.
+  const look = p.face * 1.5 + lx, ly2 = ly;
   const blink = G.time % 3.4 > 3.28;
   for (const k of [-1, 1]) {
     const ex = k * 9 + look;
-    if (skin.extra === 'panda') { ctx.fillStyle = ginger; ctx.beginPath(); ctx.ellipse(ex + k, -23, 8.5, 10, k * -.5, 0, 7); ctx.fill(); circle(ex, -24 + ly, 6.2, '#fff'); }
+    if (skin.extra === 'panda') { ctx.fillStyle = ginger; ctx.beginPath(); ctx.ellipse(ex + k, -23, 8.5, 10, k * -.5, 0, 7); ctx.fill(); circle(ex, -24 + ly2, 6.2, '#fff'); }
     ctx.strokeStyle = skin.extra === 'panda' && (p.hit || blink || p.fly > 0) ? '#fff' : line; ctx.lineWidth = 2;
     if (p.hit) { ctx.beginPath(); ctx.moveTo(ex - 3, -27); ctx.lineTo(ex + 3, -21); ctx.moveTo(ex + 3, -27); ctx.lineTo(ex - 3, -21); ctx.stroke(); }
     else if (blink || p.fly > 0) { ctx.beginPath(); ctx.arc(ex, -22, 4, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
-    else { ctx.fillStyle = eye; ctx.beginPath(); ctx.ellipse(ex, -24 + ly, 4.6, 6, 0, 0, 7); ctx.fill(); circle(ex + 1.6, -26.5 + ly, 1.9, '#fff'); circle(ex - 1.6, -21.5 + ly, .9, '#fff'); }
+    else { ctx.fillStyle = eye; ctx.beginPath(); ctx.ellipse(ex, -24 + ly2, 4.6, 6, 0, 0, 7); ctx.fill(); circle(ex + 1.6 + lx * .3, -26.5 + ly2, 1.9, '#fff'); circle(ex - 1.6 + lx * .3, -21.5 + ly2, .9, '#fff'); }
     circle(k * 15 + look, -15, 3.8, 'rgba(255,95,160,.55)');
     ctx.strokeStyle = line; ctx.lineWidth = 1.3; ctx.beginPath();
     ctx.moveTo(k * 17 + look, -18); ctx.lineTo(k * 32, -21); ctx.moveTo(k * 17 + look, -14); ctx.lineTo(k * 31, -12); ctx.stroke();
@@ -508,6 +532,13 @@ function outlined(str, x, y, size, align = 'left'){
   ctx.fillStyle = '#fff4f8'; ctx.fillText(str, x, y);
 }
 
+function outlinedGrad(str, x, y, size, fill, align = 'left'){
+  ctx.font = `700 ${size}px Fredoka, "Trebuchet MS", sans-serif`;
+  ctx.textAlign = align; ctx.lineJoin = 'round';
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(90,31,76,.8)'; ctx.strokeText(str, x, y);
+  ctx.fillStyle = fill; ctx.fillText(str, x, y);
+}
+
 function drawWeather(){
   const G = runtime.G, H = runtime.H, w = G.wind;
   if (G.zone !== 2 || w.t > 1) return;
@@ -521,12 +552,55 @@ function drawWeather(){
   if (w.t > 0) outlined(w.dir > 0 ? 'Wind  →' : '←  Wind', W / 2, 108, 20, 'center');
 }
 
+function drawToast(G, H){
+  if (!G.toast) return;
+  // Toasts can start at different timer lengths (2.2 / 2.4 / 2.6), so derive
+  // the entrance from "how long is left" rather than assuming a 2.4 start.
+  const t = G.toast.t;
+  const age = Math.max(0, 2.4 - t);
+  const fade = clamp(t < 0.3 ? t / 0.3 : age / 0.2, 0, 1);
+  const slide = age < 0.2 ? -22 * (1 - age / 0.2) : 0;
+  ctx.globalAlpha = fade;
+  const y = H * .24 + 64 + slide;
+  ctx.font = '700 16px Fredoka, "Trebuchet MS", sans-serif';
+  const tw = ctx.measureText(G.toast.str).width;
+  const pillW = tw + 52;
+  const pillX = W / 2 - pillW / 2;
+  rr(pillX, y - 20, pillW, 30, 15, 'rgba(255,211,92,.96)');
+  sparkle(pillX + 17, y - 5, 7, '#ff4f9a');
+  outlined(G.toast.str, pillX + 34, y, 16, 'left');
+  ctx.globalAlpha = 1;
+}
+
 function drawHud(){
   const G = runtime.G, H = runtime.H;
-  outlined(String(G.score), 16, 40, 32);
-  outlined('Best ' + Math.max(runtime.best, G.score), 16, 62, 15);
+
+  const scorePop = clamp(1 - (G.time - G.scorePopAt) / 0.2, 0, 1);
+  const fishPop  = clamp(1 - (G.time - G.fishPopAt)  / 0.2, 0, 1);
+
+  // Score with pop
+  ctx.save();
+  ctx.translate(16, 40);
+  ctx.scale(1 + scorePop * 0.3, 1 + scorePop * 0.3);
+  outlined(String(G.score), 0, 0, 32);
+  ctx.restore();
+
+  // Best line — shimmer when you're currently beating it
+  if (G.score > runtime.best) {
+    const pulse = 0.65 + 0.35 * Math.sin(G.time * 6);
+    outlinedGrad('Best ' + G.score, 16, 62, 15, `rgba(255, 211, 92, ${pulse})`);
+  } else {
+    outlined('Best ' + Math.max(runtime.best, G.score), 16, 62, 15);
+  }
+
   drawFish(28, 80, 0);
-  outlined(String(G.fish), 48, 86, 17);
+
+  // Fish count with pop
+  ctx.save();
+  ctx.translate(48, 86);
+  ctx.scale(1 + fishPop * 0.3, 1 + fishPop * 0.3);
+  outlined(String(G.fish), 0, 0, 17);
+  ctx.restore();
 
   if (G.combo > 1) {
     ctx.font = '700 17px Fredoka, "Trebuchet MS", sans-serif';
@@ -539,6 +613,13 @@ function drawHud(){
     ctx.globalAlpha = clamp(G.comboTimer / .6, 0, 1);
     outlined('×' + G.combo, 0, 0, 18, 'left');
     ctx.restore();
+
+    // Depleting combo timer bar
+    const barW = 40, k = clamp(G.comboTimer / 2.5, 0, 1);
+    ctx.fillStyle = 'rgba(90,31,76,.5)';
+    ctx.fillRect(x, 94, barW, 4);
+    ctx.fillStyle = '#ffd35c';
+    ctx.fillRect(x, 94, barW * k, 4);
   }
 
   let hudY = 108;
@@ -577,7 +658,8 @@ function drawHud(){
     outlined(G.banner.reward, W / 2, H * .24 + 98, 26, 'center');
     ctx.globalAlpha = 1;
   }
-  if (G.toast) outlined(G.toast.str, W / 2, H * .24 + 64, 18, 'center');
+  drawToast(G, H);
+
   if (tilt.on && runtime.mode === 'play') {
     rr(W / 2 - 60, H - 22, 120, 8, 4, 'rgba(90,31,76,.45)');
     circle(W / 2 + tilt.value * 54, H - 18, 7, '#fff4f8');
@@ -601,6 +683,19 @@ export function render(){
     drawPip(p.x, py);
     if (p.x < 40) drawPip(p.x + W, py);
     if (p.x > W - 40) drawPip(p.x - W, py);
+    // Fast-fall speed lines
+    if (p.vy > 700 && !p.hit) {
+      const alpha = clamp((p.vy - 700) / 400, 0, 1);
+      ctx.strokeStyle = `rgba(255,255,255,${0.35 * alpha})`;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        const sx = p.x + (i - 2) * 14;
+        const phase = (G.time * 8 + i * 0.7) % 1;
+        const sy = py - 30 - phase * 40;
+        const len = 15 + phase * 10;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy - len); ctx.stroke();
+      }
+    }
   }
   for (const q of G.parts) {
     ctx.globalAlpha = clamp(q.life / q.max, 0, 1);
@@ -615,6 +710,41 @@ export function render(){
   ctx.globalAlpha = 1;
   for (const t of G.texts) outlined(t.str, t.x, t.y - G.camY, 18, 'center');
   ctx.restore();
+
+  // Combo edge glow at combo 3+ — warm halo around the screen.
+  if (G.combo >= 3 && runtime.mode === 'play') {
+    const intensity = clamp((G.combo - 2) / 3, 0, 1);
+    const pulse = 0.5 + 0.5 * Math.sin(G.time * 6);
+    const grad = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75);
+    grad.addColorStop(0, 'rgba(255,211,92,0)');
+    grad.addColorStop(1, `rgba(255,211,92,${0.3 * intensity * pulse})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
   drawWeather();
+
+  // Fish flyers — arc from pickup to the HUD counter
+  for (const f of G.flyers) {
+    const k = clamp(f.t / 0.45, 0, 1);
+    const ease = 1 - Math.pow(1 - k, 3);
+    const startX = f.x, startY = f.y - G.camY;
+    const endX = 28, endY = 80;
+    const fx = startX + (endX - startX) * ease;
+    const fy = startY + (endY - startY) * ease - Math.sin(k * Math.PI) * 50;
+    const scale = 1 - k * 0.4;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.scale(scale, scale);
+    drawFish(0, 0, Math.sin(k * Math.PI * 2) * 0.4);
+    ctx.restore();
+  }
+
+  // Zone-arrival flash
+  if (G.flash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${clamp(G.flash / 0.4, 0, 1) * 0.55})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
   if (runtime.mode !== 'menu' && runtime.mode !== 'shop' && runtime.mode !== 'crate') drawHud();
 }
