@@ -2,7 +2,7 @@ import {
   W, GRAV, JUMP, SPRING, STOMP, MAXFALL, MAXVX, ACCEL, FRICTION,
   ZONES, REWARDS, ZONE_FISH, zoneAt, MISSIONS,
   CRATE_CHANCE, CRATE_FROM, CRATE_EVERY, CRATE_LEAD, CRATE_SPREAD,
-  rand, clamp, wrap, wrapDx
+  rand, clamp, wrap, wrapDx, skinById
 } from './config.js';
 import { save, persist, runtime } from './state.js';
 import { sfx } from './audio.js';
@@ -122,52 +122,19 @@ export function burst(x, y, color, n, speed = 180){
 
 export const floatText = (x, y, str) => runtime.G.texts.push({ x, y, str, life: .9 });
 
+/* Per-cat particles are defined in config.js */
 function spawnSkinEffect(x, y, mode = 'jump'){
-  const G = runtime.G, id = save.skin;
+  const G = runtime.G, fx = skinById(save.skin).particles;
+  if (!fx) return;
   const n = mode === 'spring' ? 8 : 4;
-  if (id === 'wizard' || id === 'unicorn' || id === 'galaxy') {
-    const cols = id === 'unicorn' ? ['#ff8fd0', '#ffd35c', '#8fb8ff', '#7fe0c0']
-               : id === 'galaxy'  ? ['#8fe8ff', '#fff6b0', '#b894ff']
-               : ['#ffd35c', '#b77bff', '#ffffff'];
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-14, 14), y: y + rand(-6, 4), vx: rand(-55, 55), vy: rand(-70, 20), life: rand(.35, .6), max: .6, color: cols[i % cols.length], r: rand(2.2, 3.8), shape: 'star' });
-    }
-  } else if (id === 'berry') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-50, 50), vy: rand(-40, 30), life: rand(.3, .55), max: .55, color: i % 2 ? '#ff6b93' : '#7ccf5a', r: rand(2.2, 3.4), shape: 'petal' });
-    }
-  } else if (id === 'bee') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-45, 45), vy: rand(-35, 35), life: rand(.28, .5), max: .5, color: i % 2 ? '#ffe14d' : '#fff7b8', r: rand(2, 3.2) });
-    }
-  } else if (id === 'frog') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-55, 55), vy: rand(-50, 25), life: rand(.3, .55), max: .55, color: i % 2 ? '#9be870' : '#a8ecff', r: rand(2.2, 3.6) });
-    }
-  } else if (id === 'astro') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-10, 10), y: y + 2, vx: rand(-35, 35), vy: rand(20, 95), life: rand(.28, .5), max: .5, color: i % 2 ? '#9fc4ff' : '#ffffff', r: rand(2.4, 4) });
-    }
-  } else if (id === 'void') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-14, 14), y: y, vx: rand(-45, 45), vy: rand(-40, 20), life: rand(.35, .6), max: .6, color: i % 2 ? '#c7b2ee' : '#ffd35c', r: rand(2, 3.4), shape: 'star' });
-    }
-  } else if (id === 'king') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-14, 14), y: y, vx: rand(-50, 50), vy: rand(-55, 20), life: rand(.32, .58), max: .58, color: '#ffd35c', r: rand(2.2, 3.6), shape: 'star' });
-    }
-  } else if (id === 'pirate') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-55, 55), vy: rand(-45, 25), life: rand(.28, .5), max: .5, color: i % 2 ? '#ffd35c' : '#e8c69a', r: rand(2, 3.2) });
-    }
-  } else if (id === 'tiger') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-60, 60), vy: rand(-45, 20), life: rand(.25, .45), max: .45, color: i % 2 ? '#ffad42' : '#ffe09e', r: rand(2, 3.2) });
-    }
-  } else if (id === 'panda') {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-45, 45), vy: rand(-40, 25), life: rand(.3, .55), max: .55, color: i % 2 ? '#98db7c' : '#ffffff', r: rand(2.2, 3.4), shape: 'petal' });
-    }
+  const [top, bottom] = fx.dy || [0, 0];
+  for (let i = 0; i < n; i++) {
+    G.parts.push({
+      x: x + rand(-fx.dx, fx.dx), y: y + rand(top, bottom),
+      vx: rand(-fx.vx, fx.vx), vy: rand(...fx.vy),
+      life: rand(...fx.life), max: fx.life[1],
+      color: fx.colors[i % fx.colors.length], r: rand(...fx.r), shape: fx.shape,
+    });
   }
 }
 
@@ -302,9 +269,8 @@ export function update(dt){
     p.fly -= dt;
     p.vy += (-760 - p.vy) * Math.min(1, 6 * dt);
     if (Math.random() < .55) {
-      const trailCol = save.skin === 'galaxy' ? '#8fe8ff' : save.skin === 'unicorn' ? '#ffd35c' : save.skin === 'void' ? '#c7b2ee' : save.skin === 'bee' ? '#ffe14d' : save.skin === 'frog' ? '#9be870' : '#ffd0f0';
-      const trailShape = (save.skin === 'wizard' || save.skin === 'unicorn' || save.skin === 'galaxy' || save.skin === 'king') ? 'star' : undefined;
-      G.parts.push({ x: p.x + rand(-10, 10), y: p.y, vx: rand(-30, 30), vy: rand(80, 200), life: .42, max: .42, color: trailCol, r: 3.2, shape: trailShape });
+      const { trail } = skinById(save.skin);
+      G.parts.push({ x: p.x + rand(-10, 10), y: p.y, vx: rand(-30, 30), vy: rand(80, 200), life: .42, max: .42, color: trail.color, r: 3.2, shape: trail.shape });
     }
     if (p.fly <= 0) p.inv = Math.max(p.inv, .8);
   } else p.vy = Math.min(p.vy + GRAV * dt, MAXFALL);
