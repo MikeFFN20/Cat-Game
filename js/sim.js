@@ -2,7 +2,7 @@ import {
   W, GRAV, JUMP, SPRING, STOMP, MAXFALL, MAXVX, ACCEL, FRICTION,
   ZONES, REWARDS, ZONE_FISH, zoneAt, MISSIONS,
   CRATE_CHANCE, CRATE_FROM, CRATE_EVERY, CRATE_LEAD, CRATE_SPREAD,
-  rand, clamp, wrap, wrapDx, skinById
+  rand, clamp, wrap, wrapDx, skinById, haptic
 } from './config.js';
 import { save, persist, runtime } from './state.js';
 import { sfx } from './audio.js';
@@ -12,7 +12,7 @@ let onGameOver = () => {};
 export function setGameOverHandler(fn){ onGameOver = fn; }
 
 export function makePlat(x, y, w, type){
-  return { x, y, w, type, vx: 0, dip: 0, dipV: 0, dead: false, fall: 0, spring: false, sprung: 0, seed: Math.random() * 100 };
+  return { x, y, w, type, vx: 0, dip: 0, dipV: 0, dead: false, fall: 0, spring: false, sprung: 0, wobble: 0, seed: Math.random() * 100 };
 }
 
 export function newGame(){
@@ -20,12 +20,14 @@ export function newGame(){
     p: { x: W / 2, y: -1, vx: 0, vy: -JUMP, face: 1, squash: 0, squashV: 0, fly: 0, postFlightBounce: false, shield: 0, inv: 0, hit: false, spin: 0 },
     camY: -runtime.H * 0.78, height: 0, bonus: 0, score: 0, time: 0, cool: 0, shake: 0, overDelay: 0,
     plats: [], items: [], foes: [], shots: [], parts: [], texts: [],
+    flyers: [], freeze: 0, flash: 0, lastMilestone: 0, lastPerfectAt: -10,
+    scorePopAt: -10, fishPopAt: -10, _lastScore: 0, _lastFish: 0,
     pathY: 0, pathX: W / 2, prevPathSolid: true,
     lastFoe: -1500, lastPower: -600, lastRock: 0,
     zone: 0, magnet: false, bouncy: false, fish: 0, kills: 0, lives: save.up.lives, banner: null, toast: null,
     wind: { t: 4, dir: 1, force: 0 }, drop: { t: 4, warn: 0, x: 0 },
     crateAt: 0, crateWindow: CRATE_FROM, gotCrates: 0,
-    combo: 0, comboTimer: 0, // NEW: Combo tracking
+    combo: 0, comboTimer: 0,
   };
   runtime.G = G;
   G.plats.push(makePlat(W / 2 - 60, 0, 120, 'grass'));
@@ -48,8 +50,6 @@ export function generate(){
 
     let type = 'grass';
     const r = Math.random();
-    
-    // NEW: Golden platform spawn chance
     if (zone >= 1 && h > 2000 && G.prevPathSolid && Math.random() < 0.04) {
       type = 'golden';
     } else if (h > 900 && r < (zone === 0 ? 0.07 : 0.1 + 0.28 * d)) {
@@ -156,9 +156,11 @@ export function killFoe(f, pts){
   }
 }
 
-export function earn(n){
+/* earn() now optionally spawns a "flyer" particle that arcs to the HUD fish counter. */
+export function earn(n, from){
   const G = runtime.G;
   G.fish += n; save.wallet += n;
+  if (from && runtime.mode === 'play') G.flyers.push({ x: from.x, y: from.y, t: 0, n });
   progress('fish', G.fish);
   persist();
 }
@@ -172,7 +174,7 @@ export function progress(id, value = 1){
       m.done = true; save.done++;
       save.wallet += m.reward;
       G.toast = { str: 'Mission done! +' + m.reward + ' fish', t: 2.4 };
-      sfx.power(); persist();
+      sfx.power(); haptic(25); persist();
     }
   }
 }
@@ -213,7 +215,8 @@ function arrive(zone){
   if (z.reward === 'flight') fly(2.4 + .5 * save.up.wings);
   if (z.reward === 'fish') earn(ZONE_FISH);
   G.banner = { name: z.name, line: z.line, reward: REWARDS[z.reward], t: 3 };
-  sfx.power();
+  G.flash = 0.4;
+  sfx.power(); haptic(40);
 }
 
 function rescue(){
@@ -221,7 +224,7 @@ function rescue(){
   G.lives--;
   Object.assign(p, { y: G.camY + runtime.H * .7, vx: 0, vy: -760, hit: false, spin: 0, inv: 2.8, postFlightBounce: false });
   fly(1.8);
-  p.postFlightBounce = false; 
+  p.postFlightBounce = false;
   G.foes = G.foes.filter(f => f.y < G.camY - 100);
   G.toast = { str: 'Nine Lives! Back you go', t: 2.2 };
   sfx.power(); sfx.meow();
@@ -232,10 +235,27 @@ export function update(dt){
   const G = runtime.G, p = G.p, H = runtime.H, input = runtime.input;
   G.time += dt;
 
-  // NEW: Combo timer logic
   if (G.comboTimer > 0) {
     G.comboTimer -= dt;
     if (G.comboTimer <= 0) G.combo = 0;
+  }
+
+  if (G.flash > 0) G.flash = Math.max(0, G.flash - dt);
+
+  /* Hitstop: pause gameplay for a beat on big impacts, but keep particles,
+     texts, banner/toast, camera shake, and flyers alive so the moment reads. */
+  if (G.freeze > 0) {
+    G.freeze -= dt;
+    for (const q of G.parts) { q.vy += 600 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
+    G.parts = G.parts.filter(q => q.life > 0);
+    for (const t of G.texts) { t.y -= 45 * dt; t.life -= dt; }
+    G.texts = G.texts.filter(t => t.life > 0);
+    for (const f of G.flyers) f.t += dt;
+    G.flyers = G.flyers.filter(f => f.t < 0.45);
+    G.shake = Math.max(0, G.shake - dt);
+    if (G.banner && (G.banner.t -= dt) <= 0) G.banner = null;
+    if (G.toast && (G.toast.t -= dt) <= 0) G.toast = null;
+    return;
   }
 
   const w = G.wind;
@@ -277,7 +297,7 @@ export function update(dt){
   p.y += p.vy * dt;
 
   const windPush = p.hit ? 0 : w.force;
-  const totalVx = clamp(p.vx + windPush, -MAXVX, MAXVX); 
+  const totalVx = clamp(p.vx + windPush, -MAXVX, MAXVX);
   p.x = wrap(p.x + totalVx * dt);
 
   p.inv = Math.max(0, p.inv - dt);
@@ -288,7 +308,6 @@ export function update(dt){
 
   const skin = skinById(save.skin);
   if (skin.ambient && Math.random() < skin.ambient.rate) {
-    // Cats with their own ambient colors leave a glitter trail; the rest sparkle around the body.
     const trail = !!skin.ambient.colors, colors = skin.ambient.colors || skin.particles.colors;
     G.parts.push({ x: p.x + (trail ? rand(-8, 8) : rand(-22, 22)), y: p.y - (trail ? 0 : rand(0, 48)),
       vx: trail ? rand(-20, 20) : rand(-18, 18), vy: trail ? rand(20, 60) : rand(-30, 20),
@@ -305,20 +324,27 @@ export function update(dt){
     q.dipV += (-300 * q.dip - 13 * q.dipV) * dt;
     q.dip += q.dipV * dt;
     q.sprung = Math.max(0, q.sprung - dt);
+    if (q.wobble > 0) {
+      q.wobble -= dt;
+      if (q.wobble <= 0 && !q.dead) {
+        q.dead = true;
+        burst(q.x + q.w / 2, q.y + 6, '#c99562', 12, 150);
+      }
+    }
     if (q.dead) { q.fall += 900 * dt; q.y += q.fall * dt; }
   }
 
   if (p.vy > 0 && !p.hit && p.fly <= 0) {
     let land = null;
     for (const q of G.plats) {
-      if (q.dead || prevY > q.y || p.y < q.y) continue;
+      if (q.dead || q.wobble > 0 || prevY > q.y || p.y < q.y) continue;
       if (Math.abs(wrapDx(p.x, q.x + q.w / 2)) > q.w / 2 + 12) continue;
       if (!land || q.y < land.y) land = q;
     }
     if (land) {
       if (land.type === 'plank') {
-        land.dead = true;
         if (p.postFlightBounce) {
+          land.dead = true;
           p.postFlightBounce = false;
           p.y = land.y;
           bounce(JUMP);
@@ -326,18 +352,34 @@ export function update(dt){
           sfx.crack();
           burst(land.x + land.w / 2, land.y + 6, '#c99562', 12, 150);
         } else {
-          sfx.crack();
-          burst(land.x + land.w / 2, land.y + 6, '#c99562', 12, 150);
+          // Anticipation: wobble for a beat before it gives way.
+          if (!land.wobble && !land.dead) {
+            land.wobble = 0.12;
+            sfx.crack();
+          }
         }
       } else {
         p.postFlightBounce = false;
         p.y = land.y;
         land.dipV = 150;
+
+        // Perfect landing — dead-centre hit on a solid platform (tight window).
+        const centerOff = Math.abs(wrapDx(p.x, land.x + land.w / 2));
+        if (centerOff < land.w * 0.12 && (land.type === 'grass' || land.type === 'mover') && G.time - G.lastPerfectAt > 0.5) {
+          G.lastPerfectAt = G.time;
+          G.bonus += 25;
+          floatText(p.x, p.y - 40, 'PERFECT!');
+          burst(p.x, p.y, '#ffd35c', 12, 220);
+          sfx.star(1.4);
+          haptic(15);
+        }
+
         if (land.spring) {
           land.sprung = .4; progress('spring');
           bounce(G.bouncy ? SPRING * 1.22 : SPRING);
           sfx.spring(); sfx.meow();
           burst(p.x, p.y, '#dcc2ff', 10);
+          haptic(15);
         } else {
           bounce(JUMP);
           sfx.jump();
@@ -348,7 +390,7 @@ export function update(dt){
           burst(land.x + land.w / 2, land.y + 5, '#ffffff', 14, 130);
         } else if (land.type === 'golden') {
           land.dead = true;
-          earn(3);
+          earn(3, { x: land.x + land.w / 2, y: land.y });
           burst(land.x + land.w / 2, land.y, '#ffd35c', 20, 260);
           floatText(land.x + land.w / 2, land.y - 30, '+3 fish');
           sfx.star();
@@ -374,30 +416,37 @@ export function update(dt){
     if (Math.abs(wrapDx(p.x, it.x)) < 28 && Math.abs(p.y - 18 - it.y) < 34) {
       it.got = true;
       if (it.type === 'star') {
-        // NEW: Combo multiplier logic
         G.combo = Math.min(G.combo + 1, 5);
         G.comboTimer = 2.5;
         const gain = G.combo;
-        earn(gain); 
-        G.bonus += 25 * gain; 
-        floatText(it.x, it.y, `+${gain} fish${G.combo > 1 ? ' ×'+G.combo : ''}`); 
-        burst(it.x, it.y, '#ffd35c', 9); 
-        sfx.star();
+        earn(gain, { x: it.x, y: it.y });
+        G.bonus += 25 * gain;
+        floatText(it.x, it.y, `+${gain} fish`);
+        burst(it.x, it.y, '#ffd35c', 9);
+        sfx.star(1 + (G.combo - 1) * 0.15);
+        haptic(10);
       }
       if (it.type === 'crate') {
         save.crates++; persist(); G.gotCrates++;
         G.toast = { str: 'You found a crate!', t: 2.6 };
-        burst(it.x, it.y, '#ffd35c', 22, 260); sfx.power(); sfx.meow();
+        burst(it.x, it.y, '#ffd35c', 22, 260); sfx.power(); sfx.meow(); haptic(40);
       }
       if (it.type === 'glow') { G.bonus += 15; floatText(it.x, it.y, '+15'); burst(it.x, it.y, '#e8ff8a', 10); progress('firefly'); sfx.star(); }
-      if (it.type === 'seed') { fly(2.4 + .5 * save.up.wings); progress('power'); sfx.power(); }
-      if (it.type === 'bubble') { p.shield = bubbleHits(); progress('power'); sfx.power(); }
+      if (it.type === 'seed') { fly(2.4 + .5 * save.up.wings); progress('power'); sfx.power(); haptic(20); }
+      if (it.type === 'bubble') { p.shield = bubbleHits(); progress('power'); sfx.power(); haptic(20); }
     }
   }
 
   G.cool -= dt;
   if ((input.fire || G.queued) && G.cool <= 0 && !p.hit) { G.queued = false; throwYarn(); }
-  for (const s of G.shots) { s.y -= 900 * dt; s.x = wrap(s.x + s.vx * dt); s.life -= dt; }
+  for (const s of G.shots) {
+    s.y -= 900 * dt; s.x = wrap(s.x + s.vx * dt); s.life -= dt;
+    // Yarn trail — leaves a fading thread in the cat's yarn colours.
+    if (Math.random() < 0.5) {
+      const [yb] = skinById(save.skin).yarn;
+      G.parts.push({ x: s.x + rand(-3, 3), y: s.y + rand(-3, 3), vx: rand(-20, 20), vy: rand(-30, 30), life: .25, max: .25, color: yb, r: 2.5 });
+    }
+  }
 
   for (const f of G.foes) {
     f.t += dt;
@@ -412,20 +461,34 @@ export function update(dt){
       if (!s.pierce) s.life = 0;
       if (--f.hp > 0) { burst(f.x, f.y, '#ffffff', 8, 140); sfx.puff(); continue; }
       if (f.type !== 'rock') progress('yarn');
-      killFoe(f, 50); sfx.stomp(); break;
+      killFoe(f, 50); sfx.stomp(); haptic(15); break;
     }
     if (f.dead || p.hit) continue;
     if (Math.abs(wrapDx(p.x, f.x)) < 30 && Math.abs((p.y - 18) - f.y) < 32) {
-      if (p.fly > 0 || p.vy < -900) { killFoe(f, 50); sfx.stomp(); }
-      else if (f.type !== 'rock' && p.vy > 0 && prevY <= f.y + (f.type === 'drop' ? 8 : 0)) { killFoe(f, 100); bounce(STOMP); sfx.stomp(); }
+      if (p.fly > 0 || p.vy < -900) { killFoe(f, 50); sfx.stomp(); haptic(15); }
+      else if (f.type !== 'rock' && p.vy > 0 && prevY <= f.y + (f.type === 'drop' ? 8 : 0)) {
+        killFoe(f, 100); bounce(STOMP); sfx.stomp();
+        G.freeze = 0.08; haptic(30);
+      }
       else if (p.inv > 0) continue;
-      else if (p.shield) { p.shield--; p.inv = 1.2; killFoe(f, 0); sfx.puff(); if (save.up.bubble >= 1) blast(p.x, p.y - 18); }
-      else { p.hit = true; p.vy = Math.max(p.vy, 0); G.shake = .35; sfx.hurt(); burst(p.x, p.y - 18, '#ff4f9a', 16, 240); }
+      else if (p.shield) {
+        p.shield--; p.inv = 1.2; killFoe(f, 0); sfx.puff();
+        G.freeze = 0.08; haptic(20);
+        if (save.up.bubble >= 1) blast(p.x, p.y - 18);
+      }
+      else {
+        p.hit = true; p.vy = Math.max(p.vy, 0); G.shake = .35;
+        G.combo = 0; G.comboTimer = 0; // getting hit breaks the streak
+        sfx.hurt(); haptic(60);
+        burst(p.x, p.y - 18, '#ff4f9a', 16, 240);
+      }
     }
   }
 
   for (const q of G.parts) { q.vy += 600 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
   for (const t of G.texts) { t.y -= 45 * dt; t.life -= dt; }
+  for (const f of G.flyers) f.t += dt;
+  G.flyers = G.flyers.filter(f => f.t < 0.45);
   G.shake = Math.max(0, G.shake - dt);
 
   const target = p.y - H * 0.45;
@@ -433,12 +496,32 @@ export function update(dt){
   G.camY = Math.min(G.camY, p.y - H * 0.25);
 
   if (!p.hit) G.height = Math.max(G.height, -p.y);
-  
+
   const newScore = Math.floor(G.height / 10) + G.bonus;
   if (newScore !== G.score) {
     G.score = newScore;
     progress('score', G.score);
+
+    // Milestone celebration every 1,000 points.
+    const milestone = Math.floor(newScore / 1000);
+    if (milestone > G.lastMilestone) {
+      G.lastMilestone = milestone;
+      for (let i = 0; i < 40; i++) {
+        G.parts.push({
+          x: rand(0, W), y: p.y + rand(-20, 100),
+          vx: rand(-150, 150), vy: rand(-400, -200),
+          life: rand(.7, 1.2), max: 1.2,
+          color: ['#ff4f9a', '#ffd35c', '#7fe0c0', '#8fb8ff'][i % 4],
+          r: rand(3, 5),
+        });
+      }
+      sfx.power(); haptic(30);
+    }
   }
+
+  // Track HUD pops (see drawHud in render.js).
+  if (G.fish !== G._lastFish) { G._lastFish = G.fish; G.fishPopAt = G.time; }
+  if (newScore !== G._lastScore) { G._lastScore = newScore; G.scorePopAt = G.time; }
 
   if (G.banner && (G.banner.t -= dt) <= 0) G.banner = null;
   if (G.toast && (G.toast.t -= dt) <= 0) G.toast = null;
