@@ -106,13 +106,16 @@ function rollFish(){
 
 function rollPrize(){
   const cats = lockedCats();
-  if (cats.length && Math.random() < CAT_CHANCE) return { cat: cats[Math.floor(Math.random() * cats.length)] };
+  if (cats.length && Math.random() < CAT_CHANCE) {
+    const cat = cats[Math.floor(Math.random() * cats.length)];
+    return { cat, ultraRare: !!cat.ultraRare };
+  }
   return { fish: rollFish() };
 }
 
 function slot(prize){
   const d = document.createElement('div');
-  d.className = 'slot' + (prize.cat || prize.fish >= 50 ? ' rare' : '') + (prize.cat?.ultraRare ? ' ultra' : '');
+  d.className = 'slot' + (prize.cat || prize.fish >= 50 ? ' rare' : '') + (prize.cat?.ultraRare || prize.ultraRare ? ' ultra' : '');
   if (prize.cat) {
     const name = document.createElement('small');
     name.textContent = prize.cat.name;
@@ -142,7 +145,7 @@ export function openCrates(){
   strip.style.transition = 'none'; strip.style.transform = 'none'; strip.textContent = '';
   const cats = lockedCats();
   const midSlot = cats.length
-    ? { cat: cats[Math.floor(Math.random() * cats.length)] }
+    ? (() => { const c = cats[Math.floor(Math.random() * cats.length)]; return { cat: c, ultraRare: !!c.ultraRare }; })()
     : { fish: 25 };
   strip.append(slot({ fish: 10 }), slot(midSlot), slot({ fish: 50 }));
   setMode('crate'); refreshCrates();
@@ -159,9 +162,11 @@ export function spin(){
 
   const filler = () => {
     const cats = lockedCats();
-    return cats.length && Math.random() < CAT_CHANCE
-      ? { cat: cats[Math.floor(Math.random() * cats.length)] }
-      : { fish: rollFish() };
+    if (cats.length && Math.random() < CAT_CHANCE) {
+      const c = cats[Math.floor(Math.random() * cats.length)];
+      return { cat: c, ultraRare: !!c.ultraRare };
+    }
+    return { fish: rollFish() };
   };
   const STOP = 34, items = Array.from({ length: STOP + 2 }, (_, i) => i === STOP ? prize : filler());
   const strip = $('strip');
@@ -188,7 +193,15 @@ export function spin(){
   setTimeout(() => {
     if (run !== spinRun) return;
     spinning = false;
-    if (prize.cat) { won = prize.cat.id; $('wear').hidden = false; $('crateInfo').textContent = `New cat: ${prize.cat.name}!`; sfx.spring(); sfx.meow(); if (prize.cat.winFx === 'unicorn') { $('crate').classList.add('unicorn-win'); sfx.unicornWin?.(); } }
+    if (prize.cat) {
+      won = prize.cat.id; $('wear').hidden = false;
+      $('crateInfo').textContent = `New cat: ${prize.cat.name}!`;
+      if (prize.cat.winFx === 'unicorn') {
+        $('crate').classList.add('unicorn-win');
+        if (sfx.unicornWin) sfx.unicornWin();
+      }
+      sfx.spring(); sfx.meow();
+    }
     else { $('crateInfo').textContent = `You got ${prize.fish} fish!`; sfx.star(); if (prize.fish >= 50) sfx.power(); }
     $('crateInfo').textContent += ' ' + crateText();
     refreshCrates(); refreshMoney();
@@ -200,7 +213,7 @@ export function clearWon(){ won = null; }
 
 export function openShop(tab){ shopFrom = runtime.mode; shopTab = tab; setMode('shop'); renderShop(); }
 export function closeShop(){ setMode(shopFrom); refreshMoney(); refreshMissions(); }
-export function closeCrates(){ spinning = false; spinRun++; setMode('menu'); refreshMoney(); refreshCrates(); }
+export function closeCrates(){ spinning = false; spinRun++; $('crate').classList.remove('unicorn-win'); setMode('menu'); refreshMoney(); refreshCrates(); }
 export function goHome(){ fillMissions(); newGame(); setMode('menu'); refreshMoney(); refreshCrates(); }
 
 export function setMode(m){
@@ -255,9 +268,151 @@ export function endGame(quit = false){
 
 export function togglePause(){
   if (runtime.mode === 'play') {
-    // Keep a record safe if the tab is closed while paused or in the background.
     saveBest(Math.max(runtime.best, runtime.G.score));
     releaseAll(); refreshMissions(); setMode('paused');
   }
   else if (runtime.mode === 'paused' && $('rotate').hidden) { releaseAll(); keepAwake(); setMode('play'); }
 }
+
+/* ---------- Main Menu Clean Icons + 2x2 layout ---------- */
+function injectMenuStyles(){
+  if ($('menuCleanStyle')) return;
+  const st = document.createElement('style');
+  st.id = 'menuCleanStyle';
+  st.textContent = `
+    .menu-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .menu-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 62px;
+      padding: 8px 10px;
+      border-radius: 18px;
+      border: 2px solid #ff8fc7;
+      background: #fff4f8;
+      color: #5a1f4c;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #e87fb5;
+    }
+    .menu-btn:active { transform: translateY(1px); }
+    .menu-btn .menu-ico {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      line-height: 0;
+    }
+    .menu-btn .menu-ico canvas,
+    .menu-btn .menu-ico img {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+    }
+    .menu-btn svg { width: 26px; height: 26px; display: block; }
+    .menu-btn.ultra {
+      border-color: #ff5fd0;
+      box-shadow: 0 0 10px #ff5fd0aa, 0 3px 0 #e87fb5;
+    }
+  `;
+  document.head.appendChild(st);
+}
+
+function drawCrateIcon(){
+  const c = document.createElement('canvas');
+  c.width = c.height = 56;
+  const x = c.getContext('2d');
+  x.scale(1.4, 1.4);
+  const rr = (rx, ry, rw, rh, r, fill) => {
+    x.fillStyle = fill; x.beginPath();
+    x.moveTo(rx + r, ry);
+    x.arcTo(rx + rw, ry, rx + rw, ry + rh, r);
+    x.arcTo(rx + rw, ry + rh, rx, ry + rh, r);
+    x.arcTo(rx, ry + rh, rx, ry, r);
+    x.arcTo(rx, ry, rx + rw, ry, r);
+    x.fill();
+  };
+  rr(2, 4, 36, 32, 5, '#7a4a20');
+  rr(5, 7, 30, 26, 3, '#d99a4e');
+  rr(2, 15, 36, 6, 1, '#ffd35c');
+  rr(16, 4, 8, 32, 1, '#ffd35c');
+  return c;
+}
+
+function makeCatMenuIcon(){
+  const c = preview(save.skin);
+  c.className = 'menu-cat-canvas';
+  return c;
+}
+
+function svgShop(){
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="#5a1f4c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 9l1.5-4h15L21 9"/>
+    <path d="M4 9v10h16V9"/>
+    <path d="M9 19v-6h6v6"/>
+  </svg>`;
+}
+
+function svgMission(){
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="#5a1f4c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 3h9l4 4v14H6z"/>
+    <path d="M15 3v4h4"/>
+    <path d="M9 12h7M9 16h5"/>
+  </svg>`;
+}
+
+function makeMenuBtn(el, label, iconNode){
+  if (!el) return null;
+  el.classList.add('menu-btn');
+  el.textContent = '';
+  const ico = document.createElement('span');
+  ico.className = 'menu-ico';
+  if (iconNode) ico.appendChild(iconNode);
+  const txt = document.createElement('span');
+  txt.textContent = label;
+  el.append(ico, txt);
+  return el;
+}
+
+function wireMenuIcons(){
+  injectMenuStyles();
+  const card = document.querySelector('#menu .card');
+  if (!card) return;
+
+  const cratesBtn = $('crateButton');
+  const catsBtn = document.querySelector('[data-shop="skins"]');
+  const shopBtn = document.querySelector('[data-shop="up"]');
+  const missionsBtn = document.querySelector('[data-shop="missions"]');
+
+  card.querySelectorAll('.row').forEach(r => {
+    if (r.contains(cratesBtn) || r.contains(catsBtn) || r.contains(shopBtn) || r.contains(missionsBtn)) r.remove();
+  });
+
+  makeMenuBtn(cratesBtn, 'Crates', drawCrateIcon());
+  makeMenuBtn(catsBtn, 'Cats', makeCatMenuIcon());
+  makeMenuBtn(shopBtn, 'Shop', (() => { const s = document.createElement('span'); s.innerHTML = svgShop(); return s.firstElementChild; })());
+  makeMenuBtn(missionsBtn, 'Missions', (() => { const s = document.createElement('span'); s.innerHTML = svgMission(); return s.firstElementChild; })());
+
+  const grid = document.createElement('div');
+  grid.className = 'menu-actions';
+  if (catsBtn) grid.appendChild(catsBtn);
+  if (shopBtn) grid.appendChild(shopBtn);
+  if (cratesBtn) grid.appendChild(cratesBtn);
+  if (missionsBtn) grid.appendChild(missionsBtn);
+
+  const playBtn = !$('start').hidden ? $('start') : (!$('startTilt').hidden ? $('startTilt') : $('startTouch'));
+  (playBtn || $('start')).insertAdjacentElement('afterend', grid);
+}
+
+wireMenuIcons();
+refreshMoney();
+refreshCrates();
