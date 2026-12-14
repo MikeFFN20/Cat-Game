@@ -35,16 +35,6 @@ export function newGame(){
   generate();
 }
 
-/*
- * Every "path" step stays within a single normal jump's vertical reach (max ~169px).
- * To guarantee the player can NEVER get stuck after breaking a single-use cloud platform:
- * - A cloud never spawns immediately above another cloud (prevPathSolid ensures at least one solid
- *   platform sits within a normal jump below any cloud, so popping a cloud still leaves a solid
- *   platform below within jump reach of the next platform above).
- * - Even if a player bounces from the solid platform *below* a popped cloud up to the platform
- *   *above* that cloud, the total span across two steps with a cloud in between is capped at <= 158px
- *   (well under a single jump's ~169px apex), guaranteeing zero unwinnable gaps at any altitude.
- */
 export function generate(){
   const G = runtime.G;
   while (G.pathY > G.camY - 250) {
@@ -67,7 +57,6 @@ export function generate(){
       type = 'cloud';
     }
 
-    // Keep consecutive span safe if either this step or the previous step is a one-bounce cloud
     const maxGap = (!G.prevPathSolid || type === 'cloud') ? 76 : (82 + 50 * d);
     const minGap = (!G.prevPathSolid || type === 'cloud') ? 46 : (48 + 52 * d);
     const gap = rand(minGap, Math.max(minGap + 4, maxGap));
@@ -79,7 +68,6 @@ export function generate(){
 
     if (type === 'grass') {
       const q = Math.random(), luck = save.up.luck;
-      // Slightly reduced spawn rates for yarn springs (bounce pads) and butterfly wings
       const springRate = 0.048;
       const powerRate = 0.062 + 0.016 * luck;
       if (G.crateAt && G.score >= G.crateAt) {
@@ -88,7 +76,6 @@ export function generate(){
       } else if (h > 400 && q < springRate) {
         p.spring = true;
       } else if (h > 900 && q < springRate + powerRate && h - G.lastPower > 1350 - 130 * luck) {
-        // 42% butterfly wings ('seed'), 58% bubble shield
         G.items.push({ x: x + w / 2, y: y - 30, type: Math.random() < .42 ? 'seed' : 'bubble', t: 0 });
         G.lastPower = h;
       } else if (q > 0.82) {
@@ -100,13 +87,11 @@ export function generate(){
       G.items.push({ x: rand(20, W - 20), y: y - rand(40, 70), type: 'glow', t: rand(0, 6) });
     }
 
-    // Crumbly cardboard planks are extras only, never part of the main path
     if (zone >= 1 && gap > 68 && Math.random() < 0.3) {
       const bx = wrap(x + rand(110, W - 110));
       G.plats.push(makePlat(clamp(bx, 4, W - w - 4), prevY - gap * rand(.4, .6), w, 'plank'));
     }
 
-    // Baddies go on the opposite side from the short route between the two platforms
     const away = wrap(prevX + wrapDx(x + w / 2, prevX) / 2 + W / 2);
     if (zone >= 1 && h - G.lastFoe > 750 - 300 * d && Math.random() < 0.35) {
       const ufo = zone === 4;
@@ -144,83 +129,43 @@ function spawnSkinEffect(x, y, mode = 'jump'){
                : id === 'galaxy'  ? ['#8fe8ff', '#fff6b0', '#b894ff']
                : ['#ffd35c', '#b77bff', '#ffffff'];
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-14, 14), y: y + rand(-6, 4),
-        vx: rand(-55, 55), vy: rand(-70, 20),
-        life: rand(.35, .6), max: .6, color: cols[i % cols.length], r: rand(2.2, 3.8), shape: 'star'
-      });
+      G.parts.push({ x: x + rand(-14, 14), y: y + rand(-6, 4), vx: rand(-55, 55), vy: rand(-70, 20), life: rand(.35, .6), max: .6, color: cols[i % cols.length], r: rand(2.2, 3.8), shape: 'star' });
     }
   } else if (id === 'berry') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-12, 12), y: y,
-        vx: rand(-50, 50), vy: rand(-40, 30),
-        life: rand(.3, .55), max: .55, color: i % 2 ? '#ff6b93' : '#7ccf5a', r: rand(2.2, 3.4), shape: 'petal'
-      });
+      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-50, 50), vy: rand(-40, 30), life: rand(.3, .55), max: .55, color: i % 2 ? '#ff6b93' : '#7ccf5a', r: rand(2.2, 3.4), shape: 'petal' });
     }
   } else if (id === 'bee') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-12, 12), y: y,
-        vx: rand(-45, 45), vy: rand(-35, 35),
-        life: rand(.28, .5), max: .5, color: i % 2 ? '#ffe14d' : '#fff7b8', r: rand(2, 3.2)
-      });
+      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-45, 45), vy: rand(-35, 35), life: rand(.28, .5), max: .5, color: i % 2 ? '#ffe14d' : '#fff7b8', r: rand(2, 3.2) });
     }
   } else if (id === 'frog') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-12, 12), y: y,
-        vx: rand(-55, 55), vy: rand(-50, 25),
-        life: rand(.3, .55), max: .55, color: i % 2 ? '#9be870' : '#a8ecff', r: rand(2.2, 3.6)
-      });
+      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-55, 55), vy: rand(-50, 25), life: rand(.3, .55), max: .55, color: i % 2 ? '#9be870' : '#a8ecff', r: rand(2.2, 3.6) });
     }
   } else if (id === 'astro') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-10, 10), y: y + 2,
-        vx: rand(-35, 35), vy: rand(20, 95),
-        life: rand(.28, .5), max: .5, color: i % 2 ? '#9fc4ff' : '#ffffff', r: rand(2.4, 4)
-      });
+      G.parts.push({ x: x + rand(-10, 10), y: y + 2, vx: rand(-35, 35), vy: rand(20, 95), life: rand(.28, .5), max: .5, color: i % 2 ? '#9fc4ff' : '#ffffff', r: rand(2.4, 4) });
     }
   } else if (id === 'void') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-14, 14), y: y,
-        vx: rand(-45, 45), vy: rand(-40, 20),
-        life: rand(.35, .6), max: .6, color: i % 2 ? '#c7b2ee' : '#ffd35c', r: rand(2, 3.4), shape: 'star'
-      });
+      G.parts.push({ x: x + rand(-14, 14), y: y, vx: rand(-45, 45), vy: rand(-40, 20), life: rand(.35, .6), max: .6, color: i % 2 ? '#c7b2ee' : '#ffd35c', r: rand(2, 3.4), shape: 'star' });
     }
   } else if (id === 'king') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-14, 14), y: y,
-        vx: rand(-50, 50), vy: rand(-55, 20),
-        life: rand(.32, .58), max: .58, color: '#ffd35c', r: rand(2.2, 3.6), shape: 'star'
-      });
+      G.parts.push({ x: x + rand(-14, 14), y: y, vx: rand(-50, 50), vy: rand(-55, 20), life: rand(.32, .58), max: .58, color: '#ffd35c', r: rand(2.2, 3.6), shape: 'star' });
     }
   } else if (id === 'pirate') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-12, 12), y: y,
-        vx: rand(-55, 55), vy: rand(-45, 25),
-        life: rand(.28, .5), max: .5, color: i % 2 ? '#ffd35c' : '#e8c69a', r: rand(2, 3.2)
-      });
+      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-55, 55), vy: rand(-45, 25), life: rand(.28, .5), max: .5, color: i % 2 ? '#ffd35c' : '#e8c69a', r: rand(2, 3.2) });
     }
   } else if (id === 'tiger') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-12, 12), y: y,
-        vx: rand(-60, 60), vy: rand(-45, 20),
-        life: rand(.25, .45), max: .45, color: i % 2 ? '#ffad42' : '#ffe09e', r: rand(2, 3.2)
-      });
+      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-60, 60), vy: rand(-45, 20), life: rand(.25, .45), max: .45, color: i % 2 ? '#ffad42' : '#ffe09e', r: rand(2, 3.2) });
     }
   } else if (id === 'panda') {
     for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rand(-12, 12), y: y,
-        vx: rand(-45, 45), vy: rand(-40, 25),
-        life: rand(.3, .55), max: .55, color: i % 2 ? '#98db7c' : '#ffffff', r: rand(2.2, 3.4), shape: 'petal'
-      });
+      G.parts.push({ x: x + rand(-12, 12), y: y, vx: rand(-45, 45), vy: rand(-40, 25), life: rand(.3, .55), max: .55, color: i % 2 ? '#98db7c' : '#ffffff', r: rand(2.2, 3.4), shape: 'petal' });
     }
   }
 }
@@ -276,7 +221,7 @@ const bubbleHits = () => save.up.bubble >= 3 ? 2 : 1;
 export function fly(seconds){
   const p = runtime.G.p;
   p.fly = Math.max(p.fly, seconds);
-  p.postFlightBounce = true; // Grants one safe bounce off a cardboard plank after butterfly wing flight
+  p.postFlightBounce = true;
   p.squash = .2;
 }
 
@@ -306,8 +251,9 @@ function arrive(zone){
 function rescue(){
   const G = runtime.G, p = G.p;
   G.lives--;
-  Object.assign(p, { y: G.camY + runtime.H * .7, vx: 0, vy: -760, hit: false, spin: 0, inv: 2.8 });
+  Object.assign(p, { y: G.camY + runtime.H * .7, vx: 0, vy: -760, hit: false, spin: 0, inv: 2.8, postFlightBounce: false });
   fly(1.8);
+  p.postFlightBounce = false; // Prevent the rescue fly from granting a plank bounce
   G.foes = G.foes.filter(f => f.y < G.camY - 100);
   G.toast = { str: 'Nine Lives! Back you go', t: 2.2 };
   sfx.power(); sfx.meow();
@@ -318,13 +264,11 @@ export function update(dt){
   const G = runtime.G, p = G.p, H = runtime.H, input = runtime.input;
   G.time += dt;
 
-  // Gusts in Sunset Clouds: a warning, then a push
   const w = G.wind;
   w.t -= dt;
   if (w.t < -2.2) { w.t = rand(4, 7); w.dir = Math.random() < .5 ? -1 : 1; }
   w.force = G.zone === 2 && w.t < 0 ? w.dir * 120 * Math.sin(Math.PI * clamp(-w.t / 2.2, 0, 1)) : 0;
 
-  // From Night Sky up, cucumbers drop in from above
   const dr = G.drop;
   if (G.zone >= 3 && !p.hit) {
     dr.t -= dt;
@@ -358,11 +302,15 @@ export function update(dt){
     if (p.fly <= 0) p.inv = Math.max(p.inv, .8);
   } else p.vy = Math.min(p.vy + GRAV * dt, MAXFALL);
   p.y += p.vy * dt;
-  p.x = wrap(p.x + (p.vx + (p.hit ? 0 : w.force)) * dt);
+
+  // FIXED: Clamp the wind force so it doesn't push the player faster than MAXVX
+  const windPush = p.hit ? 0 : w.force;
+  const totalVx = clamp(p.vx + windPush, -MAXVX, MAXVX); 
+  p.x = wrap(p.x + totalVx * dt);
+
   p.inv = Math.max(0, p.inv - dt);
   if (p.hit) p.spin += 9 * dt;
 
-  // Damped spring drives squash and stretch
   p.squashV += (-420 * p.squash - 16 * p.squashV) * dt;
   p.squash += p.squashV * dt;
 
@@ -378,7 +326,6 @@ export function update(dt){
     if (q.dead) { q.fall += 900 * dt; q.y += q.fall * dt; }
   }
 
-  // Swept landing test
   if (p.vy > 0 && !p.hit && p.fly <= 0) {
     let land = null;
     for (const q of G.plats) {
@@ -390,7 +337,6 @@ export function update(dt){
       if (land.type === 'plank') {
         land.dead = true;
         if (p.postFlightBounce) {
-          // One safe bounce off a cardboard plank after butterfly wing flight, breaking the plank behind you
           p.postFlightBounce = false;
           p.y = land.y;
           bounce(JUMP);
@@ -423,7 +369,6 @@ export function update(dt){
     }
   }
 
-  // Pickups
   const pull = [0, 60, 90, 120, 155][save.up.magnet] + (G.magnet ? 110 : 0);
   for (const it of G.items) {
     it.t += dt;
@@ -454,12 +399,10 @@ export function update(dt){
     }
   }
 
-  // Shooting
   G.cool -= dt;
   if ((input.fire || G.queued) && G.cool <= 0 && !p.hit) { G.queued = false; throwYarn(); }
   for (const s of G.shots) { s.y -= 900 * dt; s.x = wrap(s.x + s.vx * dt); s.life -= dt; }
 
-  // Foes
   for (const f of G.foes) {
     f.t += dt;
     if (f.dead) { f.vy += GRAV * dt; f.y += f.vy * dt; continue; }
@@ -489,17 +432,21 @@ export function update(dt){
   for (const t of G.texts) { t.y -= 45 * dt; t.life -= dt; }
   G.shake = Math.max(0, G.shake - dt);
 
-  // Camera only climbs
   const target = p.y - H * 0.45;
   if (target < G.camY) G.camY += (target - G.camY) * Math.min(1, 14 * dt);
   G.camY = Math.min(G.camY, p.y - H * 0.25);
 
   if (!p.hit) G.height = Math.max(G.height, -p.y);
-  G.score = Math.floor(G.height / 10) + G.bonus;
-  if (G.score !== G.prevScore) {
-    G.prevScore = G.score;
-    progress('score', G.score);
+  
+  // FIXED: Only update mission progress if the score changed by at least 10 points
+  const newScore = Math.floor(G.height / 10) + G.bonus;
+  if (newScore !== G.score) {
+    const diff = newScore - G.score;
+    G.score = newScore;
+    G.prevScore = newScore;
+    if (diff >= 10) progress('score', G.score); 
   }
+
   if (G.banner && (G.banner.t -= dt) <= 0) G.banner = null;
   if (G.toast && (G.toast.t -= dt) <= 0) G.toast = null;
 
