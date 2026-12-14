@@ -286,6 +286,13 @@ export function update(dt){
   p.squashV += (-420 * p.squash - 16 * p.squashV) * dt;
   p.squash += p.squashV * dt;
 
+  const skin = skinById(save.skin);
+  if (skin.ambient && Math.random() < skin.ambient.rate) {
+    const { colors } = skin.particles;
+    G.parts.push({ x: p.x + rand(-22, 22), y: p.y - rand(0, 48), vx: rand(-18, 18), vy: rand(-30, 20), life: rand(.25, .45), max: .45,
+      color: colors[Math.floor(Math.random() * colors.length)], r: rand(1.6, 2.6), shape: 'star' });
+  }
+
   for (const q of G.plats) {
     if (q.type === 'mover') {
       q.x += q.vx * dt;
