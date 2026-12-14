@@ -25,10 +25,17 @@ function loadSave(){
     if (raw) {
       const parts = raw.split('|');
       if (parts.length === 2) {
-        // Check if the hash matches. If not, the save was tampered with.
+        // 1. Check if it's the new secure format
         if (hash(parts[0] + SECRET) === parts[1]) {
           s = JSON.parse(parts[0]) || {};
         }
+      } else {
+        // 2. It's the old un-hashed format. Migrate it!
+        try {
+          s = JSON.parse(raw) || {};
+          // We don't persist here; the game will automatically persist the new format
+          // the moment the player earns a fish, buys an upgrade, etc.
+        } catch(e) {}
       }
     }
   } catch (e) {}
