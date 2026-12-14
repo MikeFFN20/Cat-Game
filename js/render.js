@@ -9,7 +9,6 @@ import { tilt } from './tilt.js';
 export const cv = document.getElementById('game');
 let ctx = cv.getContext('2d');
 
-/* ---------- background ---------- */
 const SKIES = [
   [0,     [255,150,196],  [255,226,232]],
   [3000,  [190,140,226],  [255,196,190]],
@@ -18,7 +17,6 @@ const SKIES = [
   [18000, [14,6,36],      [52,22,82]],
 ];
 
-/* Gentle background tints and subtle ambient details per equipped cat skin */
 const SKIN_THEMES = {
   ginger:  { tint:[0,0,0],       hills:['#f7a8cb','#e77fb2','#c95c97'], accent:'#fff4f8' },
   calico:  { tint:[10,4,-8],     hills:['#f7b49e','#e68b72','#c96754'], accent:'#ffe8c8' },
@@ -45,7 +43,15 @@ function tintRgb(rgb, delta){
   return rgb.map((v, i) => clamp(Math.round(v + delta[i]), 0, 255));
 }
 
-function sky(h){
+// Cached background gradients to improve performance
+let cachedGrad = null, cachedTheme = null, cachedAlt = -1;
+function getSkyGradient(h, H){
+  const altRounded = Math.round(h / 50) * 50; 
+  const skin = save.skin;
+  if (cachedGrad && cachedAlt === altRounded && cachedTheme === skin && cachedGrad.height === H) {
+    return cachedGrad.grad;
+  }
+
   let i = 0;
   while (i < SKIES.length - 2 && h > SKIES[i + 1][0]) i++;
   const a = SKIES[i], b = SKIES[i + 1], k = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
@@ -54,7 +60,14 @@ function sky(h){
     const base = a[n].map((v, j) => v + (b[n][j] - v) * k);
     return `rgb(${tintRgb(base, delta).join(',')})`;
   };
-  return [mix(1), mix(2)];
+  
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, mix(1)); g.addColorStop(1, mix(2));
+  
+  cachedGrad = { grad: g, height: H };
+  cachedAlt = altRounded;
+  cachedTheme = skin;
+  return g;
 }
 
 let seedR = 7;
@@ -113,10 +126,10 @@ function fireflies(alt){
 function drawBackground(){
   const G = runtime.G, H = runtime.H;
   const alt = Math.max(0, -(G.camY + H * 0.78));
-  const [top, bot] = sky(alt);
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, top); g.addColorStop(1, bot);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  
+  // Use cached gradient
+  ctx.fillStyle = getSkyGradient(alt, H); 
+  ctx.fillRect(0, 0, W, H);
 
   const night = clamp((alt - 8500) / 3500, 0, 1);
   if (night > 0) {
@@ -184,7 +197,6 @@ function drawBackground(){
   hills(H - 30 + alt * .55, 24, theme.hills[2], .023, 2);
 }
 
-/* ---------- sprites ---------- */
 function rr(x, y, w, h, r, fill){
   ctx.fillStyle = fill; ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -297,7 +309,6 @@ function drawItemAt(it, x, y){
 function drawItem(it){
   const y = it.y - runtime.G.camY + Math.sin(it.t * 4) * 3;
   drawItemAt(it, it.x, y);
-  // Seamless screen-wrap rendering for pickups near edges
   if (it.x < 32) drawItemAt(it, it.x + W, y);
   if (it.x > W - 32) drawItemAt(it, it.x - W, y);
 }
@@ -550,7 +561,6 @@ function drawHud(){
     outlined('Box Bounce Ready', 16, hudY + 4, 13);
   }
 
-  // Telegraph incoming dropping cucumber clearly at the top edge
   if (G.drop.warn > 0 && Math.floor(G.drop.warn * 10) % 2 === 0) {
     const wx = clamp(G.drop.x, 22, W - 22);
     circle(wx, 34, 15, '#ff3d8b');
