@@ -1,9 +1,9 @@
-import { UPGRADES, SKINS, MISSIONS, ZONES, FISH_PRIZES, CAT_CHANCE, haptic } from './config.js';
+import { UPGRADES, SKINS, MISSIONS, ZONES, FISH_PRIZES, CAT_CHANCE, MAPS, DEFAULT_MAP, haptic } from './config.js';
 import { save, persist, runtime, fillMissions, saveBest } from './state.js';
-import { initAudio, sfx, tone } from './audio.js';
+import { initAudio, sfx, tone, startAmbient, stopAmbient } from './audio.js';
 import { tilt } from './tilt.js';
 import { newGame, fly, earn } from './sim.js';
-import { preview } from './render.js';
+import { preview, previewMap } from './render.js';
 
 export const $ = id => document.getElementById(id);
 
@@ -11,6 +11,9 @@ export const touchDevice = matchMedia('(pointer: coarse)').matches && !matchMedi
 
 let shopTab = 'up', shopFrom = 'menu';
 export function setShopTab(tab){ shopTab = tab; }
+
+let cosTab = 'cats';
+export function setCosTab(tab){ cosTab = tab; }
 
 export function refreshMoney(){
   document.querySelectorAll('[data-wallet]').forEach(el => el.textContent = save.wallet + ' fish');
@@ -43,67 +46,94 @@ function buyButton(label, enabled, onclick){
   return b;
 }
 
-// Track the row that was just purchased so renderShop can flash it.
+// Track the row that was just purchased so the list can flash it.
 let justBoughtId = null, justBoughtAt = 0;
+const isFresh = id => id === justBoughtId && performance.now() - justBoughtAt < 450;
+function markBought(id){ justBoughtId = id; justBoughtAt = performance.now(); }
 
 export function renderShop(){
   refreshMoney();
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === shopTab)));
   const list = $('shopList');
   list.textContent = '';
-  list.classList.toggle('grid', shopTab === 'skins');
-  $('shopTitle').textContent = shopTab === 'skins' ? 'Your Cats' : 'Kitty Shop';
   if (shopTab === 'missions') {
     list.append(...save.missions.map(buildMissionItem));
     return;
   }
 
-  const fresh = justBoughtId && performance.now() - justBoughtAt < 450;
+  for (const u of UPGRADES) {
+    const lv = save.up[u.id], max = lv >= u.cost.length, cost = u.cost[lv];
+    const li = document.createElement('li');
+    if (isFresh(u.id)) li.classList.add('pop');
+    const d = document.createElement('div');
+    d.append(document.createTextNode(u.name + ' '));
+    const pips = document.createElement('span');
+    pips.className = 'pips';
+    pips.textContent = '●'.repeat(lv) + '○'.repeat(u.cost.length - lv);
+    const sub = document.createElement('small');
+    sub.textContent = max ? 'Fully upgraded' : u.text[lv];
+    d.append(pips, sub);
 
-  if (shopTab === 'up') {
-    for (const u of UPGRADES) {
-      const lv = save.up[u.id], max = lv >= u.cost.length, cost = u.cost[lv];
-      const li = document.createElement('li');
-      if (fresh && u.id === justBoughtId) li.classList.add('pop');
-      const d = document.createElement('div');
-      d.append(document.createTextNode(u.name + ' '));
-      const pips = document.createElement('span');
-      pips.className = 'pips';
-      pips.textContent = '●'.repeat(lv) + '○'.repeat(u.cost.length - lv);
-      const sub = document.createElement('small');
-      sub.textContent = max ? 'Fully upgraded' : u.text[lv];
-      d.append(pips, sub);
-
-      li.append(d, buyButton(max ? 'Max' : cost + ' fish', !max && save.wallet >= cost, () => {
-        if (save.wallet < cost || save.up[u.id] !== lv) return;
-        save.wallet -= cost; save.up[u.id]++; persist();
-        justBoughtId = u.id; justBoughtAt = performance.now();
-        initAudio(); sfx.power(); haptic(20);
-        renderShop();
-      }));
-      list.appendChild(li);
-    }
-  } else {
-    for (const k of SKINS) {
-      const owned = save.skins.includes(k.id), on = save.skin === k.id;
-      const label = on ? 'Wearing' : owned ? 'Wear' : k.crate ? 'In crates' : k.cost + ' fish';
-      const li = document.createElement('li');
-      if (fresh && k.id === justBoughtId) li.classList.add('pop');
-      const d = document.createElement('div');
-      d.textContent = k.name;
-      li.append(preview(k.id), d, buyButton(label, !on && (owned || (!k.crate && save.wallet >= k.cost)), () => {
-        if (!owned) { if (k.crate || save.wallet < k.cost) return; save.wallet -= k.cost; save.skins.push(k.id); }
-        justBoughtId = k.id; justBoughtAt = performance.now();
-        wear(k.id); renderShop();
-      }));
-      li.className += (on ? ' on' : !owned && k.crate ? ' locked' : '') + (k.ultraRare ? ' ultra' : '') + (fresh && k.id === justBoughtId ? ' pop' : '');
-      list.appendChild(li);
-    }
+    li.append(d, buyButton(max ? 'Max' : cost + ' fish', !max && save.wallet >= cost, () => {
+      if (save.wallet < cost || save.up[u.id] !== lv) return;
+      save.wallet -= cost; save.up[u.id]++; persist();
+      markBought(u.id);
+      initAudio(); sfx.power(); haptic(20);
+      renderShop();
+    }));
+    list.appendChild(li);
   }
+}
+
+function cosCard(id, picture, name, button, classes){
+  const li = document.createElement('li');
+  li.className = [...classes, isFresh(id) && 'pop'].filter(Boolean).join(' ');
+  const d = document.createElement('div');
+  d.textContent = name;
+  li.append(picture, d, button);
+  return li;
+}
+
+function catCard(k){
+  const owned = save.skins.includes(k.id), on = save.skin === k.id;
+  const label = on ? 'Wearing' : owned ? 'Wear' : k.crate ? 'In crates' : k.cost + ' fish';
+  const button = buyButton(label, !on && (owned || (!k.crate && save.wallet >= k.cost)), () => {
+    if (!owned) { if (k.crate || save.wallet < k.cost) return; save.wallet -= k.cost; save.skins.push(k.id); }
+    markBought(k.id);
+    wear(k.id); renderCosmetics();
+  });
+  return cosCard(k.id, preview(k.id), k.name, button, [on ? 'on' : !owned && k.crate && 'locked', k.ultraRare && 'ultra']);
+}
+
+function mapCard(m){
+  const owned = m.id === DEFAULT_MAP.id || save.maps.includes(m.id), on = save.map === m.id;
+  const label = on ? 'Equipped' : owned ? 'Equip' : m.cost + ' fish';
+  const button = buyButton(label, !on && (owned || save.wallet >= m.cost), () => {
+    if (!owned) { if (save.wallet < m.cost) return; save.wallet -= m.cost; save.maps.push(m.id); }
+    markBought(m.id);
+    equipMap(m.id); renderCosmetics();
+  });
+  return cosCard(m.id, previewMap(m), m.name, button, [on && 'on']);
+}
+
+export function renderCosmetics(){
+  refreshMoney();
+  document.querySelectorAll('[data-cos]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cos === cosTab)));
+  const list = $('cosList');
+  list.textContent = '';
+  list.hidden = cosTab === 'trails';
+  list.classList.toggle('maps', cosTab === 'maps');
+  $('trailsNote').hidden = cosTab !== 'trails';
+  if (cosTab === 'cats') list.append(...SKINS.map(catCard));
+  else if (cosTab === 'maps') list.append(...[DEFAULT_MAP, ...MAPS].map(mapCard));
 }
 
 export function wear(id){
   save.skin = id; persist(); initAudio(); sfx.meow();
+}
+
+export function equipMap(id){
+  save.map = id; persist(); initAudio(); sfx.jump();
 }
 
 let spinning = false, won = null, spinRun = 0;
@@ -222,6 +252,8 @@ export function clearWon(){ won = null; }
 
 export function openShop(tab){ shopFrom = runtime.mode; shopTab = tab; setMode('shop'); renderShop(); }
 export function closeShop(){ setMode(shopFrom); refreshMoney(); refreshMissions(); }
+export function openCosmetics(){ cosTab = 'cats'; setMode('cosmetics'); renderCosmetics(); }
+export function closeCosmetics(){ setMode('menu'); refreshMoney(); }
 export function closeCrates(){ spinning = false; spinRun++; setMode('menu'); refreshMoney(); refreshCrates(); }
 export function goHome(){ fillMissions(); newGame(); setMode('menu'); refreshMoney(); refreshCrates(); }
 
@@ -231,9 +263,11 @@ export function setMode(m){
   $('paused').hidden = m !== 'paused';
   $('over').hidden = m !== 'over';
   $('shop').hidden = m !== 'shop';
+  $('cosmetics').hidden = m !== 'cosmetics';
   $('crate').hidden = m !== 'crate';
   $('pause').hidden = m !== 'play' && m !== 'paused';
   $('fire').hidden = !(m === 'play' && touchDevice && !tilt.on);
+  if (m === 'play') startAmbient(); else stopAmbient();
   if (m === 'paused') {
     $('swap').textContent = tilt.on ? 'Switch to touch' : 'Switch to tilt';
     $('invert').hidden = !tilt.on;
