@@ -86,11 +86,13 @@ export const sfx = {
   spring: () => { tone(200, 1100, .35, 'triangle', .18); skinSpecialSfx(); },
   crack:  () => tone(180, 60, .18, 'sawtooth', .08),
   puff:   () => tone(500, 200, .15, 'sine', .08),
-  star:   () => { tone(880, 1320, .09, 'square', .05); tone(1320, 1760, .16, 'square', .04); },
+  // Pitch scales with combo so each chained fish climbs a note.
+  star:   (pitch = 1) => { tone(880 * pitch, 1320 * pitch, .09, 'square', .05); tone(1320 * pitch, 1760 * pitch, .16, 'square', .04); },
   power:  () => { tone(330, 990, .4, 'square', .07); skinSpecialSfx(); },
   shoot:  () => play(skinById(save.skin).shootSound),
   stomp:  () => tone(600, 120, .18, 'triangle', .18),
   hurt:   () => meow(.6, .8),
   meow:   () => meow(.3, 1),
+  newBest: () => { tone(523, 1047, .18, 'triangle', .07); tone(659, 1319, .18, 'sine', .05); },
   unicornWin: () => [523, 659, 784, 1047].forEach((f, i) => delayedTone(i * .12, f, f, i < 3 ? .16 : .45, 'triangle', .09)),
 };
