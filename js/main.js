@@ -1,7 +1,7 @@
 import { W, STEP, clamp } from './config.js';
 import { runtime, saveBest } from './state.js';
 import { initAudio, muted, setMuted } from './audio.js';
-import { tilt, withTilt } from './tilt.js';
+import { tilt, withTilt, setTiltSensitivity } from './tilt.js';
 import { newGame, update, setGameOverHandler } from './sim.js';
 import { cv, render } from './render.js';
 import {
@@ -108,6 +108,20 @@ $('invert').onclick = e => {
   $('pauseNote').textContent = 'Tilt direction flipped.'; $('pauseNote').hidden = false;
 };
 
+// Tilt sensitivity slider — lives on the main menu, touch devices only.
+const tiltSens = $('tiltSens');
+if (tiltSens) {
+  const valEl = $('tiltSensVal');
+  tiltSens.value = String(tilt.sensitivity);
+  if (valEl) valEl.textContent = tilt.sensitivity.toFixed(1);
+  tiltSens.addEventListener('input', () => {
+    const v = parseFloat(tiltSens.value);
+    if (!Number.isFinite(v)) return;
+    setTiltSensitivity(v);
+    if (valEl) valEl.textContent = v.toFixed(1);
+  });
+}
+
 $('again').onclick = startGame;
 $('home').onclick = goHome;
 $('back').onclick = closeShop;
@@ -174,7 +188,15 @@ function frame(now){
   acc += dt;
   last = now;
   while (acc >= STEP) { update(STEP); acc -= STEP; }
-  if (runtime.mode === 'menu') runtime.G.time += dt;
+  if (runtime.mode === 'menu') {
+    runtime.G.time += dt;
+    // Menu cat: gently bobbing in the bottom-left corner, visible beside the card.
+    runtime.G.p.x = 45;
+    runtime.G.p.y = runtime.G.camY + runtime.H - 45 + Math.sin(runtime.G.time * 2) * 5;
+    runtime.G.p.face = 1;
+    runtime.G.p.vx = 0;
+    runtime.G.p.vy = 0;
+  }
   render();
   requestAnimationFrame(frame);
 }
