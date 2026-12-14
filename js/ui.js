@@ -1,4 +1,4 @@
-import { UPGRADES, SKINS, MISSIONS, ZONES, FISH_PRIZES, CAT_CHANCE } from './config.js';
+import { UPGRADES, SKINS, MISSIONS, ZONES, FISH_PRIZES, CAT_CHANCE, haptic } from './config.js';
 import { save, persist, runtime, fillMissions, saveBest } from './state.js';
 import { initAudio, sfx, tone } from './audio.js';
 import { tilt } from './tilt.js';
@@ -43,6 +43,9 @@ function buyButton(label, enabled, onclick){
   return b;
 }
 
+// Track the row that was just purchased so renderShop can flash it.
+let justBoughtId = null, justBoughtAt = 0;
+
 export function renderShop(){
   refreshMoney();
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === shopTab)));
@@ -55,10 +58,13 @@ export function renderShop(){
     return;
   }
 
+  const fresh = justBoughtId && performance.now() - justBoughtAt < 450;
+
   if (shopTab === 'up') {
     for (const u of UPGRADES) {
       const lv = save.up[u.id], max = lv >= u.cost.length, cost = u.cost[lv];
       const li = document.createElement('li');
+      if (fresh && u.id === justBoughtId) li.classList.add('pop');
       const d = document.createElement('div');
       d.append(document.createTextNode(u.name + ' '));
       const pips = document.createElement('span');
@@ -70,7 +76,10 @@ export function renderShop(){
 
       li.append(d, buyButton(max ? 'Max' : cost + ' fish', !max && save.wallet >= cost, () => {
         if (save.wallet < cost || save.up[u.id] !== lv) return;
-        save.wallet -= cost; save.up[u.id]++; persist(); initAudio(); sfx.power(); renderShop();
+        save.wallet -= cost; save.up[u.id]++; persist();
+        justBoughtId = u.id; justBoughtAt = performance.now();
+        initAudio(); sfx.power(); haptic(20);
+        renderShop();
       }));
       list.appendChild(li);
     }
@@ -79,13 +88,15 @@ export function renderShop(){
       const owned = save.skins.includes(k.id), on = save.skin === k.id;
       const label = on ? 'Wearing' : owned ? 'Wear' : k.crate ? 'In crates' : k.cost + ' fish';
       const li = document.createElement('li');
+      if (fresh && k.id === justBoughtId) li.classList.add('pop');
       const d = document.createElement('div');
       d.textContent = k.name;
       li.append(preview(k.id), d, buyButton(label, !on && (owned || (!k.crate && save.wallet >= k.cost)), () => {
         if (!owned) { if (k.crate || save.wallet < k.cost) return; save.wallet -= k.cost; save.skins.push(k.id); }
+        justBoughtId = k.id; justBoughtAt = performance.now();
         wear(k.id); renderShop();
       }));
-      li.className = (on ? 'on' : !owned && k.crate ? 'locked' : '') + (k.ultraRare ? ' ultra' : '');
+      li.className += (on ? ' on' : !owned && k.crate ? ' locked' : '') + (k.ultraRare ? ' ultra' : '') + (fresh && k.id === justBoughtId ? ' pop' : '');
       list.appendChild(li);
     }
   }
@@ -188,8 +199,19 @@ export function spin(){
   setTimeout(() => {
     if (run !== spinRun) return;
     spinning = false;
-    if (prize.cat) { won = prize.cat.id; $('wear').hidden = false; $('crateInfo').textContent = `New cat: ${prize.cat.name}!`; sfx.spring(); sfx.meow(); if (prize.cat.winFx === 'unicorn') { $('crate').classList.add('unicorn-win'); sfx.unicornWin?.(); } }
-    else { $('crateInfo').textContent = `You got ${prize.fish} fish!`; sfx.star(); if (prize.fish >= 50) sfx.power(); }
+    if (prize.cat) {
+      won = prize.cat.id; $('wear').hidden = false;
+      $('crateInfo').textContent = `New cat: ${prize.cat.name}!`;
+      sfx.spring(); sfx.meow(); haptic(50);
+      // Reveal flash on the reel (rarity color via CSS)
+      const reel = document.querySelector('.reel');
+      if (reel) { reel.classList.add('reveal'); setTimeout(() => reel.classList.remove('reveal'), 600); }
+      if (prize.cat.winFx === 'unicorn') { $('crate').classList.add('unicorn-win'); sfx.unicornWin?.(); }
+    } else {
+      $('crateInfo').textContent = `You got ${prize.fish} fish!`;
+      sfx.star(); haptic(20);
+      if (prize.fish >= 50) sfx.power();
+    }
     $('crateInfo').textContent += ' ' + crateText();
     refreshCrates(); refreshMoney();
   }, seconds * 1000 + 100);
@@ -245,8 +267,31 @@ export function endGame(quit = false){
   if (distance) earn(distance);
   if (record) { runtime.best = G.score; saveBest(runtime.best); }
   $('overTitle').textContent = quit ? 'Run ended' : G.p.hit ? 'Cucumber!' : 'Mrrow, you fell';
-  $('finalScore').textContent = G.score;
-  $('bestLine').textContent = record ? 'New best!' : 'Best: ' + runtime.best;
+
+  // Animated score count-up
+  const target = G.score;
+  const el = $('finalScore');
+  el.textContent = '0';
+  const duration = 700, start = performance.now();
+  let lastVal = -1;
+  const tick = now => {
+    const k = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - k, 3);
+    const val = Math.round(target * eased);
+    if (val !== lastVal) { el.textContent = val; lastVal = val; }
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+
+  if (record) {
+    $('bestLine').textContent = 'New best!';
+    $('bestLine').classList.add('shimmer');
+    setTimeout(() => { sfx.newBest(); haptic(40); }, duration + 120);
+  } else {
+    $('bestLine').textContent = 'Best: ' + runtime.best;
+    $('bestLine').classList.remove('shimmer');
+  }
+
   $('runLine').textContent = 'Reached ' + ZONES[G.zone].name + '. Earned ' + G.fish + ' fish' + (distance ? ', ' + distance + ' of them for your score.' : '.') + (G.gotCrates ? (G.gotCrates > 1 ? ' Your ' + G.gotCrates + ' crates are' : ' Your crate is') + ' waiting in the main menu.' : '');
   refreshMoney(); refreshMissions();
   G.overDelay = performance.now() + 500;
@@ -255,7 +300,6 @@ export function endGame(quit = false){
 
 export function togglePause(){
   if (runtime.mode === 'play') {
-    // Keep a record safe if the tab is closed while paused or in the background.
     saveBest(Math.max(runtime.best, runtime.G.score));
     releaseAll(); refreshMissions(); setMode('paused');
   }
