@@ -1,4 +1,4 @@
-import { UPGRADES, SKINS, MISSIONS, ZONES } from './config.js';
+import { UPGRADES, SKINS, MISSIONS, ZONES, MAPS, DEFAULT_MAP } from './config.js';
 
 const count = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 
@@ -13,15 +13,19 @@ function loadSave(){
   const up = {};
   for (const u of UPGRADES) up[u.id] = Math.min(count(s.up && s.up[u.id]), u.cost.length);
   const skins = SKINS.map(k => k.id).filter(id => id === 'ginger' || (Array.isArray(s.skins) && s.skins.includes(id)));
+  const maps = MAPS.map(m => m.id).filter(id => Array.isArray(s.maps) && s.maps.includes(id));
   return {
     wallet: count(s.wallet), up, skins, crates: count(s.crates),
     skin: skins.includes(s.skin) ? s.skin : 'ginger',
+    maps, map: maps.includes(s.map) ? s.map : DEFAULT_MAP.id,
     done: count(s.done), bestZone: Math.min(count(s.bestZone), ZONES.length - 1),
     missions: (Array.isArray(s.missions) ? s.missions : []).filter(m => m && MISSIONS[m.id] && m.n > 0).slice(0, 3),
   };
 }
 
 export const save = loadSave();
+
+export const activeMap = () => MAPS.find(m => m.id === save.map) || DEFAULT_MAP;
 
 export function persist(){
   try { localStorage.setItem('kitty-save', JSON.stringify(save)); } catch (e) {}
