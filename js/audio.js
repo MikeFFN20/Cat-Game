@@ -92,4 +92,5 @@ export const sfx = {
   stomp:  () => tone(600, 120, .18, 'triangle', .18),
   hurt:   () => meow(.6, .8),
   meow:   () => meow(.3, 1),
+  unicornWin: () => [523, 659, 784, 1047].forEach((f, i) => delayedTone(i * .12, f, f, i < 3 ? .16 : .45, 'triangle', .09)),
 };

@@ -85,7 +85,7 @@ export function renderShop(){
         if (!owned) { if (k.crate || save.wallet < k.cost) return; save.wallet -= k.cost; save.skins.push(k.id); }
         wear(k.id); renderShop();
       }));
-      li.className = on ? 'on' : !owned && k.crate ? 'locked' : '';
+      li.className = (on ? 'on' : !owned && k.crate ? 'locked' : '') + (k.ultraRare ? ' ultra' : '');
       list.appendChild(li);
     }
   }
@@ -112,7 +112,7 @@ function rollPrize(){
 
 function slot(prize){
   const d = document.createElement('div');
-  d.className = 'slot' + (prize.cat || prize.fish >= 50 ? ' rare' : '');
+  d.className = 'slot' + (prize.cat || prize.fish >= 50 ? ' rare' : '') + (prize.cat?.ultraRare ? ' ultra' : '');
   if (prize.cat) {
     const name = document.createElement('small');
     name.textContent = prize.cat.name;
@@ -136,6 +136,7 @@ export function refreshCrates(){
 export function openCrates(){
   spinning = false; won = null; spinRun++;
   $('wear').hidden = true;
+  $('crate').classList.remove('unicorn-win');
   $('crateInfo').textContent = crateText() + (save.crates ? '' : ' Look for them from 800 points up.');
   const strip = $('strip');
   strip.style.transition = 'none'; strip.style.transform = 'none'; strip.textContent = '';
@@ -187,7 +188,7 @@ export function spin(){
   setTimeout(() => {
     if (run !== spinRun) return;
     spinning = false;
-    if (prize.cat) { won = prize.cat.id; $('wear').hidden = false; $('crateInfo').textContent = `New cat: ${prize.cat.name}!`; sfx.spring(); sfx.meow(); }
+    if (prize.cat) { won = prize.cat.id; $('wear').hidden = false; $('crateInfo').textContent = `New cat: ${prize.cat.name}!`; sfx.spring(); sfx.meow(); if (prize.cat.winFx === 'unicorn') { $('crate').classList.add('unicorn-win'); sfx.unicornWin?.(); } }
     else { $('crateInfo').textContent = `You got ${prize.fish} fish!`; sfx.star(); if (prize.fish >= 50) sfx.power(); }
     $('crateInfo').textContent += ' ' + crateText();
     refreshCrates(); refreshMoney();
