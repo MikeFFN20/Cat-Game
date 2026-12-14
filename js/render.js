@@ -43,7 +43,6 @@ function tintRgb(rgb, delta){
   return rgb.map((v, i) => clamp(Math.round(v + delta[i]), 0, 255));
 }
 
-// Cached background gradients to improve performance
 let cachedGrad = null, cachedTheme = null, cachedAlt = -1;
 function getSkyGradient(h, H){
   const altRounded = Math.round(h / 50) * 50; 
@@ -127,7 +126,6 @@ function drawBackground(){
   const G = runtime.G, H = runtime.H;
   const alt = Math.max(0, -(G.camY + H * 0.78));
   
-  // Use cached gradient
   ctx.fillStyle = getSkyGradient(alt, H); 
   ctx.fillRect(0, 0, W, H);
 
@@ -240,6 +238,16 @@ function drawPlat(q){
       ctx.moveTo(x + w / 2 - 3, y); ctx.lineTo(x + w / 2 + 3, y + 5); ctx.lineTo(x + w / 2 - 2, y + 13);
       ctx.stroke();
     }
+  } else if (q.type === 'golden') {
+    // NEW: Golden platform visual
+    rr(x, y + 2, w, 15, 7, '#b8860b'); 
+    rr(x, y, w, 11, 5, '#ffd700');
+    rr(x + 4, y + 1.5, w - 8, 3, 1.5, '#fff8dc');
+    for (let i = 8; i < w - 4; i += 12) {
+      circle(x + i, y + 8, 4, '#ffd700');
+      sparkle(x + i, y + 8, 6, '#ffffff');
+    }
+    paw(x + w / 2, y + 9, 3, '#fff8dc');
   } else if (!q.dead) {
     rr(x - 2, y - 2, w + 4, 18, 9, '#d4588f'); rr(x, y, w, 14, 7, '#fff');
     for (let i = 14; i < w - 8; i += 16) circle(x + i, y + 7, 2.5, '#ffb3d1');
@@ -301,6 +309,12 @@ function drawItemAt(it, x, y){
     drawFish(x, y, Math.sin(it.t * 2) * .25);
   } else if (it.type === 'seed') {
     drawButterfly(x, y, it.t * 7);
+  } else if (it.type === 'feather') {
+    // Placeholder for future feather-fall
+    ctx.save(); ctx.translate(x, y + Math.sin(it.t * 4) * 3); ctx.rotate(-.5 + Math.sin(it.t * 2) * .2);
+    ctx.fillStyle = '#ff8fd0'; ctx.beginPath(); ctx.ellipse(0, 0, 10, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 1.5, 0, 0, 7); ctx.fill();
+    ctx.restore();
   } else {
     drawBubble(x, y, 15);
   }
@@ -537,6 +551,19 @@ function drawHud(){
   outlined('Best ' + Math.max(runtime.best, G.score), 16, 62, 15);
   drawFish(28, 80, 0);
   outlined(String(G.fish), 48, 86, 17);
+
+  // NEW: Draw combo text
+  if (G.combo > 1) {
+    const alpha = clamp(G.comboTimer / 2.5, 0, 1);
+    const scale = 1 + (1 - alpha) * 0.5;
+    ctx.save();
+    ctx.translate(60, 86);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = alpha;
+    outlined('×' + G.combo, 0, 0, 18, 'left');
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
 
   let hudY = 108;
   if (G.lives > 0) {
