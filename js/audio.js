@@ -1,4 +1,5 @@
 import { save } from './state.js';
+import { skinById } from './config.js';
 
 let audio = null;
 export let muted = false;
@@ -52,58 +53,17 @@ function delayedTone(delay, from, to, dur, type = 'sine', vol = 0.06){
   });
 }
 
-/* Skin-specific audio accents layered gently onto jumps and special moves */
-function skinJumpAccent(){
-  const id = save.skin;
-  if (id === 'astro' || id === 'galaxy') {
-    delayedTone(0.02, 740, 1320, 0.14, 'sine', 0.045);
-  } else if (id === 'wizard' || id === 'unicorn') {
-    delayedTone(0.015, 880, 1480, 0.13, 'triangle', 0.045);
-    delayedTone(0.055, 1175, 1760, 0.12, 'sine', 0.035);
-  } else if (id === 'bee') {
-    tone(190, 250, 0.09, 'sawtooth', 0.032);
-  } else if (id === 'frog') {
-    tone(165, 310, 0.11, 'triangle', 0.07);
-  } else if (id === 'pirate') {
-    delayedTone(0.02, 330, 220, 0.08, 'triangle', 0.045);
-  } else if (id === 'king') {
-    delayedTone(0.02, 1046, 1568, 0.14, 'triangle', 0.045);
-  } else if (id === 'void') {
-    delayedTone(0.01, 210, 140, 0.16, 'sine', 0.055);
-  } else if (id === 'berry') {
-    delayedTone(0.02, 660, 990, 0.09, 'sine', 0.04);
-  } else if (id === 'tiger') {
-    tone(150, 115, 0.11, 'sawtooth', 0.035);
-  } else if (id === 'panda') {
-    delayedTone(0.02, 520, 660, 0.09, 'triangle', 0.04);
-  } else if (id === 'tux') {
-    delayedTone(0.02, 587, 880, 0.1, 'sine', 0.038);
-  }
-}
+/* Per-cat sounds are defined in config.js */
+const play = ([from, to, dur, type, vol, delay]) =>
+  delay === undefined ? tone(from, to, dur, type, vol) : delayedTone(delay, from, to, dur, type, vol);
 
-export function skinSpecialSfx(){
-  const id = save.skin;
-  if (id === 'wizard' || id === 'unicorn' || id === 'galaxy') {
-    delayedTone(0.0, 660, 1320, 0.18, 'sine', 0.05);
-    delayedTone(0.06, 990, 1760, 0.22, 'triangle', 0.045);
-  } else if (id === 'astro') {
-    delayedTone(0.0, 520, 1040, 0.2, 'sine', 0.05);
-  } else if (id === 'king') {
-    delayedTone(0.0, 784, 1175, 0.14, 'triangle', 0.055);
-    delayedTone(0.07, 1175, 1568, 0.2, 'triangle', 0.05);
-  } else if (id === 'bee') {
-    tone(220, 340, 0.18, 'sawtooth', 0.04);
-  } else if (id === 'frog') {
-    tone(180, 420, 0.16, 'triangle', 0.075);
-  }
-}
+const skinJumpAccent = () => skinById(save.skin).jumpSound.forEach(play);
+export const skinSpecialSfx = () => skinById(save.skin).specialSound.forEach(play);
 
 /* A synthesised meow: pitch rises then falls through a sweeping filter */
 export function meow(dur, pitch){
   playWhenReady(() => {
-    const id = save.skin;
-    const pMod = id === 'tiger' ? 0.78 : id === 'void' ? 0.88 : id === 'berry' || id === 'unicorn' ? 1.12 : 1;
-    const finalPitch = pitch * pMod;
+    const finalPitch = pitch * skinById(save.skin).meowPitch;
     const t = audio.currentTime, o = audio.createOscillator(), f = audio.createBiquadFilter(), g = audio.createGain();
     o.type = 'sawtooth';
     o.frequency.setValueAtTime(520 * finalPitch, t);
@@ -128,12 +88,7 @@ export const sfx = {
   puff:   () => tone(500, 200, .15, 'sine', .08),
   star:   () => { tone(880, 1320, .09, 'square', .05); tone(1320, 1760, .16, 'square', .04); },
   power:  () => { tone(330, 990, .4, 'square', .07); skinSpecialSfx(); },
-  shoot:  () => {
-    const id = save.skin;
-    if (id === 'wizard' || id === 'unicorn') tone(1150, 480, .11, 'sine', .06);
-    else if (id === 'astro' || id === 'galaxy') tone(1280, 360, .1, 'triangle', .06);
-    else tone(900, 300, .09, 'square', .05);
-  },
+  shoot:  () => play(skinById(save.skin).shootSound),
   stomp:  () => tone(600, 120, .18, 'triangle', .18),
   hurt:   () => meow(.6, .8),
   meow:   () => meow(.3, 1),
