@@ -420,6 +420,10 @@ export function drawPip(x, y){
   ctx.translate(x, y);
   ctx.rotate(p.hit ? p.spin : p.vx / MAXVX * .14);
   ctx.scale(sx, sy);
+  if (skin.ultraRare) {
+    ctx.fillStyle = 'rgba(255,95,208,.28)';
+    for (const r of [34, 29]) { ctx.beginPath(); ctx.ellipse(0, -24, r, r, 0, 0, 7); ctx.fill(); }
+  }
   if (p.fly > 0) for (const k of [-1, 1]) drawButterfly(k * 25, -28, G.time * 22, 1.25);
   if (skin.extra === 'bee') for (const k of [-1, 1]) {
     ctx.fillStyle = 'rgba(220,245,255,.85)'; ctx.strokeStyle = line; ctx.lineWidth = 1.5;
