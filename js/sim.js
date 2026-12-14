@@ -1,7 +1,3 @@
-/*
- * [AI FOOTNOTE] See AI_NOTES.md in the project root for full architecture & invariants.
- * Non-runtime documentation comment; does not affect execution.
- */
 import {
   W, GRAV, JUMP, SPRING, STOMP, MAXFALL, MAXVX, ACCEL, FRICTION,
   ZONES, REWARDS, ZONE_FISH, zoneAt, MISSIONS,
@@ -22,7 +18,7 @@ export function makePlat(x, y, w, type){
 export function newGame(){
   const G = {
     p: { x: W / 2, y: -1, vx: 0, vy: -JUMP, face: 1, squash: 0, squashV: 0, fly: 0, postFlightBounce: false, shield: 0, inv: 0, hit: false, spin: 0 },
-    camY: -runtime.H * 0.78, height: 0, bonus: 0, score: 0, prevScore: 0, time: 0, cool: 0, shake: 0, overDelay: 0,
+    camY: -runtime.H * 0.78, height: 0, bonus: 0, score: 0, time: 0, cool: 0, shake: 0, overDelay: 0,
     plats: [], items: [], foes: [], shots: [], parts: [], texts: [],
     pathY: 0, pathX: W / 2, prevPathSolid: true,
     lastFoe: -1500, lastPower: -600, lastRock: 0,
@@ -54,7 +50,7 @@ export function generate(){
     const r = Math.random();
     
     // NEW: Golden platform spawn chance
-    if (zone >= 1 && h > 2000 && Math.random() < 0.04) {
+    if (zone >= 1 && h > 2000 && G.prevPathSolid && Math.random() < 0.04) {
       type = 'golden';
     } else if (h > 900 && r < (zone === 0 ? 0.07 : 0.1 + 0.28 * d)) {
       type = 'mover';
@@ -409,7 +405,7 @@ export function update(dt){
         earn(gain); 
         G.bonus += 25 * gain; 
         floatText(it.x, it.y, `+${gain} fish${G.combo > 1 ? ' ×'+G.combo : ''}`); 
-        burst(it.x, it.y, G.combo >= 4 ? '#ffd35c' : '#ffd35c', 9); 
+        burst(it.x, it.y, '#ffd35c', 9); 
         sfx.star();
       }
       if (it.type === 'crate') {
@@ -420,7 +416,6 @@ export function update(dt){
       if (it.type === 'glow') { G.bonus += 15; floatText(it.x, it.y, '+15'); burst(it.x, it.y, '#e8ff8a', 10); progress('firefly'); sfx.star(); }
       if (it.type === 'seed') { fly(2.4 + .5 * save.up.wings); progress('power'); sfx.power(); }
       if (it.type === 'bubble') { p.shield = bubbleHits(); progress('power'); sfx.power(); }
-      if (it.type === 'feather') { /* Placeholder for future addition */ }
     }
   }
 
@@ -465,10 +460,8 @@ export function update(dt){
   
   const newScore = Math.floor(G.height / 10) + G.bonus;
   if (newScore !== G.score) {
-    const diff = newScore - G.score;
     G.score = newScore;
-    G.prevScore = newScore;
-    if (diff >= 10) progress('score', G.score); 
+    progress('score', G.score);
   }
 
   if (G.banner && (G.banner.t -= dt) <= 0) G.banner = null;
