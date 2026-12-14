@@ -6,9 +6,33 @@ import { UPGRADES, SKINS, MISSIONS, ZONES } from './config.js';
 
 const count = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 
+// Simple string hashing function for tamper detection
+function hash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
+const SECRET = 'kitty_secret_salt_2024'; // Change this to your own random string
+
 function loadSave(){
   let s = {};
-  try { s = JSON.parse(localStorage.getItem('kitty-save')) || {}; } catch (e) {}
+  try { 
+    const raw = localStorage.getItem('kitty-save');
+    if (raw) {
+      const parts = raw.split('|');
+      if (parts.length === 2) {
+        // Check if the hash matches. If not, the save was tampered with.
+        if (hash(parts[0] + SECRET) === parts[1]) {
+          s = JSON.parse(parts[0]) || {};
+        }
+      }
+    }
+  } catch (e) {}
+  
   const up = {};
   for (const u of UPGRADES) up[u.id] = Math.min(count(s.up && s.up[u.id]), u.cost.length);
   const skins = SKINS.map(k => k.id).filter(id => id === 'ginger' || (Array.isArray(s.skins) && s.skins.includes(id)));
@@ -23,7 +47,11 @@ function loadSave(){
 export const save = loadSave();
 
 export function persist(){
-  try { localStorage.setItem('kitty-save', JSON.stringify(save)); } catch (e) {}
+  try { 
+    const data = JSON.stringify(save);
+    const signed = data + '|' + hash(data + SECRET);
+    localStorage.setItem('kitty-save', signed); 
+  } catch (e) {}
 }
 
 export function loadBest(){
@@ -34,7 +62,6 @@ export function saveBest(v){
   try { localStorage.setItem('pip-best', String(v)); } catch (e) {}
 }
 
-/* Keep three missions on the board, swapping finished ones between runs */
 export function fillMissions(){
   const kept = save.missions.filter(m => !m.done);
   const just = save.missions.filter(m => m.done).map(m => m.id);
