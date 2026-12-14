@@ -1,4 +1,4 @@
-import { W, MAXVX, SKINS, rand, clamp, wrap } from './config.js';
+import { W, MAXVX, rand, clamp, wrap, skinById } from './config.js';
 import { save, runtime } from './state.js';
 import { tilt } from './tilt.js';
 
@@ -14,27 +14,8 @@ const SKIES = [
   [18000, [14,6,36],      [52,22,82]],
 ];
 
-const SKIN_THEMES = {
-  ginger:  { tint:[0,0,0],       hills:['#f7a8cb','#e77fb2','#c95c97'], accent:'#fff4f8' },
-  calico:  { tint:[10,4,-8],     hills:['#f7b49e','#e68b72','#c96754'], accent:'#ffe8c8' },
-  tux:     { tint:[-14,-12,10],  hills:['#d8b4dc','#b888c4','#925ea3'], accent:'#f4eeff' },
-  void:    { tint:[-32,-28,16],  hills:['#b59be0','#8c6ec4','#66489e'], accent:'#e5d4ff', motes:'stars' },
-  astro:   { tint:[-24,-10,24],  hills:['#a7c4f2','#799ee0','#5278bd'], accent:'#d9ecff', motes:'stars' },
-  berry:   { tint:[14,-8,-4],    hills:['#ffa1be','#f2729c','#cf4a78'], accent:'#ffd6e5', motes:'petals' },
-  panda:   { tint:[-8,8,-6],     hills:['#cbe6c8','#9ec79b','#72a170'], accent:'#eefbe8', motes:'leaves' },
-  tiger:   { tint:[16,4,-16],    hills:['#f7ba88','#e38e54','#bf6832'], accent:'#ffe5b8' },
-  bee:     { tint:[16,12,-18],   hills:['#f7d688','#e5b554','#c48f2e'], accent:'#fff4b8', motes:'pollen' },
-  frog:    { tint:[-14,14,-10],  hills:['#b5e3b0','#82c27e','#589c56'], accent:'#e2ffd9', motes:'bubbles' },
-  wizard:  { tint:[-18,-16,22],  hills:['#c9aef2','#9e7ce0','#7552ba'], accent:'#f3d9ff', motes:'stars' },
-  pirate:  { tint:[-10,4,10],    hills:['#b8d4e8','#84aec9','#5884a3'], accent:'#e3f5ff' },
-  unicorn: { tint:[6,4,14],      hills:['#efc2f7','#d494e8','#b06ac9'], accent:'#fff0ff', motes:'stars' },
-  galaxy:  { tint:[-34,-26,28],  hills:['#9d98eb','#706bc9','#4b46a3'], accent:'#b8f2ff', motes:'stars' },
-  king:    { tint:[16,10,-14],   hills:['#f7cf86','#e3aa4f','#bf842a'], accent:'#fff2b2', motes:'stars' },
-};
-
-function getTheme(){
-  return SKIN_THEMES[save.skin] || SKIN_THEMES.ginger;
-}
+/* Per-cat colors are defined in config.js */
+const getTheme = () => skinById(save.skin).theme;
 
 function tintRgb(rgb, delta){
   return rgb.map((v, i) => clamp(Math.round(v + delta[i]), 0, 255));
@@ -433,7 +414,7 @@ export function drawPip(x, y){
   const G = runtime.G, p = G.p;
   const stretch = clamp(Math.abs(p.vy) / 4200, 0, .16);
   const sx = clamp(1 + p.squash - stretch * .6, .7, 1.4), sy = clamp(1 - p.squash + stretch, .65, 1.35);
-  const skin = SKINS.find(k => k.id === (p.skin || save.skin));
+  const skin = skinById(p.skin || save.skin);
   const { line, fur, patch: ginger, eye } = skin;
   ctx.save();
   ctx.translate(x, y);
@@ -447,7 +428,7 @@ export function drawPip(x, y){
 
   const side = -p.face, wag = Math.sin(G.time * 7) * 4;
   ctx.lineCap = 'round';
-  for (const [c, lw] of [[line, 10], [skin.extra === 'unicorn' ? '#ff8fd0' : ginger, 6]]) {
+  for (const [c, lw] of [[line, 10], [skin.tail || ginger, 6]]) {
     ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(side * 12, -8);
     ctx.quadraticCurveTo(side * 31, -5, side * 27 + wag, -24 - clamp(p.vy / 100, -6, 6)); ctx.stroke();
   }
@@ -609,8 +590,7 @@ export function render(){
   for (const q of G.plats) drawPlat(q);
   for (const it of G.items) drawItem(it);
   for (const f of G.foes) drawFoe(f);
-  const yarnBase = save.skin === 'wizard' ? '#7b4be0' : save.skin === 'galaxy' || save.skin === 'astro' ? '#4a8cff' : save.skin === 'king' ? '#e5a217' : save.skin === 'frog' ? '#4fae45' : '#ff3d8b';
-  const yarnThread = save.skin === 'wizard' ? '#f3d9ff' : save.skin === 'galaxy' || save.skin === 'astro' ? '#c7e8ff' : save.skin === 'king' ? '#fff4b8' : save.skin === 'frog' ? '#d9ffbf' : '#ffd0e4';
+  const [yarnBase, yarnThread] = skinById(save.skin).yarn;
   for (const s of G.shots) drawYarn(s.x, s.y - G.camY, s.r, yarnBase, yarnThread);
   const p = G.p, py = p.y - G.camY;
   if (!(p.inv > 0 && p.fly <= 0 && Math.floor(G.time * 14) % 2)) {
